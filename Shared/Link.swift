@@ -97,6 +97,8 @@ enum Message: Codable {
     case directAccess(Bool)
     case lens(LensSettings)
     case microphoneGain(Float)
+    case microphoneRate(MicrophoneRate)
+    case usbOutputRate(Int)
     case microphoneLevel(Double)
     case capabilities(DisplayCapabilities)
     case playback(PlaybackReport)

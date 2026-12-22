@@ -14,13 +14,17 @@ final class SoundBuffer {
     }
     private let ring = OSAllocatedUnfairLock(initialState: Ring())
 
-    func append(_ pcm: Data, gain: Float) {
+    @discardableResult
+    func append(_ pcm: Data, gain: Float) -> Double {
+        var peak: Float = 0
         pcm.withUnsafeBytes { raw in
             let input = raw.bindMemory(to: Int16.self)
             ring.withLockUnchecked { r in
                 var position = (r.head + r.count) % r.data.count
                 for value in input {
-                    r.data[position] = min(1, max(-1, Float(value) * gain / 32768))
+                    let sample = SoundBuffer.limited(Float(value) * gain / 32768)
+                    r.data[position] = sample
+                    peak = max(peak, abs(sample))
                     position = (position + 1) % r.data.count
                 }
                 if r.count + input.count >= r.data.count {
@@ -30,6 +34,16 @@ final class SoundBuffer {
                 } else { r.count += input.count }
             }
         }
+        return Double(sqrt(peak))
+    }
+
+    // Leave ordinary speech unchanged, softening transients above the knee.
+    static func limited(_ input: Float) -> Float {
+        let magnitude = abs(input)
+        guard magnitude > 0.7 else { return input }
+        let excess = magnitude - 0.7
+        let level = 0.7 + 0.2 * excess / (0.2 + excess)
+        return input < 0 ? -level : level
     }
 
     func render(_ output: UnsafeMutablePointer<Float>, frames: Int, channels: Int = 2, sampleRate: Double = Sound.rate) {
@@ -86,8 +100,10 @@ final class MicrophoneOutput {
 
     // Audio MIDI Setup exposes the iPhone as an input-only Apple USB device.
     // Audio reaches that input on the phone. Never open it as a Mac output.
-    static func hasUSBPhoneInput() -> Bool {
-        allDevices().contains { id in
+    static func hasUSBPhoneInput() -> Bool { !usbPhoneInputs().isEmpty }
+
+    static func usbPhoneInputs() -> [AudioDeviceID] {
+        allDevices().filter { id in
             var transport: UInt32 = 0, alive: UInt32 = 0
             return read(id, kAudioDevicePropertyTransportType, &transport)
                 && transport == kAudioDeviceTransportTypeUSB
@@ -96,6 +112,51 @@ final class MicrophoneOutput {
                 && string(id, kAudioDevicePropertyModelUID)?.contains("iPhone") == true
                 && channels(id, input: true) > 0 && channels(id, input: false) == 0
         }
+    }
+
+    static func sampleRate(_ device: AudioDeviceID) -> Int? {
+        var value: Float64 = 0
+        guard read(device, kAudioDevicePropertyNominalSampleRate, &value), value > 0 else { return nil }
+        return Int(value.rounded())
+    }
+
+    static func rates(_ device: AudioDeviceID) -> [MicrophoneRate] {
+        var address = AudioObjectPropertyAddress(mSelector: kAudioDevicePropertyAvailableNominalSampleRates,
+            mScope: kAudioObjectPropertyScopeGlobal, mElement: kAudioObjectPropertyElementMain)
+        var bytes: UInt32 = 0
+        guard AudioObjectGetPropertyDataSize(device, &address, 0, nil, &bytes) == noErr, bytes > 0 else { return [] }
+        var ranges = [AudioValueRange](repeating: AudioValueRange(), count: Int(bytes) / MemoryLayout<AudioValueRange>.stride)
+        let status = ranges.withUnsafeMutableBytes {
+            AudioObjectGetPropertyData(device, &address, 0, nil, &bytes, $0.baseAddress!)
+        }
+        guard status == noErr else { return [] }
+        return MicrophoneRate.allCases.filter { rate in
+            ranges.contains { $0.mMinimum <= rate.hz && rate.hz <= $0.mMaximum }
+        }
+    }
+
+    @MainActor
+    static func selectRate(_ rate: MicrophoneRate, on device: AudioDeviceID) async throws {
+        if sampleRate(device) == rate.rawValue { return }
+        var address = AudioObjectPropertyAddress(mSelector: kAudioDevicePropertyNominalSampleRate,
+            mScope: kAudioObjectPropertyScopeGlobal, mElement: kAudioObjectPropertyElementMain)
+        var writable: DarwinBoolean = false
+        guard rates(device).contains(rate),
+              AudioObjectIsPropertySettable(device, &address, &writable) == noErr, writable.boolValue else {
+            throw Feedback("这个设备无法切换到" + rate.label)
+        }
+        var running: UInt32 = 0
+        guard read(device, kAudioDevicePropertyDeviceIsRunningSomewhere, &running), running == 0 else {
+            throw Feedback("设备正被使用，请停止收音后再切换采样率")
+        }
+        var value = rate.hz
+        let status = AudioObjectSetPropertyData(device, &address, 0, nil, UInt32(MemoryLayout<Float64>.size), &value)
+        guard status == noErr else { throw Feedback("采样率切换失败 · \(status)") }
+        for _ in 0..<30 {
+            if sampleRate(device) == rate.rawValue { return }
+            try await Task.sleep(for: .milliseconds(50))
+        }
+        throw Feedback("设备未切换到" + rate.label)
     }
 
     init(uid: String) throws {
@@ -213,10 +274,10 @@ final class MicrophoneOutput {
         return value.takeRetainedValue() as String
     }
 
-    private static func read(_ object: AudioObjectID, _ selector: AudioObjectPropertySelector, _ value: inout UInt32) -> Bool {
+    private static func read<T>(_ object: AudioObjectID, _ selector: AudioObjectPropertySelector, _ value: inout T) -> Bool {
         var address = AudioObjectPropertyAddress(mSelector: selector,
             mScope: kAudioObjectPropertyScopeGlobal, mElement: kAudioObjectPropertyElementMain)
-        var size = UInt32(MemoryLayout<UInt32>.size)
+        var size = UInt32(MemoryLayout<T>.size)
         return withUnsafeMutableBytes(of: &value) {
             AudioObjectGetPropertyData(object, &address, 0, nil, &size, $0.baseAddress!) == noErr
         }

@@ -381,6 +381,8 @@ final class PhoneSession: ObservableObject {
             else { confirm = sensor }
         case .lens(let next) where next.valid:
             if camera { setLens(next) }
+        case .microphoneRate(let rate) where transport == .usb:
+            cameraSession.setUSBRate(rate)
         case .microphoneGain(let gain) where transport == .usb && Sound.gainRange.contains(gain):
             cameraSession.setUSBGain(gain)
         case .microphoneRoute(let next) where transport == .usb:

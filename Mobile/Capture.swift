@@ -10,6 +10,7 @@ final class PhoneCapture: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate
     private let recording = AVCaptureSession()
     private var direct: USBMicrophone?
     private var usbGain: Float = 1
+    private var usbRate = MicrophoneRate.studio
     private var floating = false
     private var camera: AVCaptureDeviceInput?
     private var microphone: AVCaptureDeviceInput?
@@ -84,8 +85,13 @@ final class PhoneCapture: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate
     func setUSBGain(_ gain: Float) {
         queue.async { [self] in
             usbGain = gain
-            direct?.setGain(gain)
+            do { try direct?.setGain(gain) }
+            catch { fail(.mic, message: error.localizedDescription) }
         }
+    }
+
+    func setUSBRate(_ rate: MicrophoneRate) {
+        queue.async { [self] in usbRate = rate }
     }
 
     func adjust(_ settings: LensSettings) {
@@ -149,6 +155,7 @@ final class PhoneCapture: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate
 
     private func shutdown() {
         usbGain = 1
+        usbRate = .studio
         if session.isRunning { session.stopRunning() }
         session.beginConfiguration()
         removeCamera()
@@ -288,7 +295,7 @@ final class PhoneCapture: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate
         let route = AVAudioSession.sharedInstance()
         do {
             try route.setCategory(.playAndRecord, mode: .measurement, options: usb ? [] : [.mixWithOthers])
-            if !usb { try route.setPreferredSampleRate(Sound.rate) }
+            try route.setPreferredSampleRate(usb ? usbRate.hz : Sound.rate)
             try route.setActive(true)
             if usb {
                 let monitor = USBMicrophone()
@@ -299,6 +306,7 @@ final class PhoneCapture: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate
                     }
                 }
                 direct = monitor
+                link?.send(.usbOutputRate(monitor.outputRate))
                 return
             }
             guard let device = AVCaptureDevice.default(for: .audio) else { throw Feedback("没有可用的麦克风") }

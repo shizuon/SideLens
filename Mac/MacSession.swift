@@ -1,4 +1,5 @@
 import AppKit
+import CoreAudio
 import Network
 import OSLog
 import SwiftUI
@@ -62,13 +63,21 @@ final class MacSession: ObservableObject {
     let micMeter = MicrophoneMeter()
     @Published private(set) var permission = false
     @Published var message = ""
-    @Published var gain = (UserDefaults.standard.object(forKey: "microphoneGain") as? NSNumber)?.floatValue ?? 1 {
-        didSet {
-            guard gain != oldValue else { return }
-            UserDefaults.standard.set(gain, forKey: "microphoneGain")
-            if sentRoute == .usb { link?.send(.microphoneGain(gain)) }
-        }
+    @Published var gainDB: Float { didSet { updateGain() } }
+    @Published var muted: Bool { didSet { updateGain() } }
+    @Published private(set) var preferredRate = MicrophoneRate(rawValue: UserDefaults.standard.integer(forKey: "microphoneRate")) ?? .studio
+    @Published private(set) var actualRate: Int?
+    @Published private(set) var phoneRate: Int?
+    @Published private(set) var supportedRates: [MicrophoneRate] = []
+    @Published private(set) var changingRate = false
+    private var gain: Float { muted ? 0 : Sound.amplitude(gainDB) }
+    private var audioDevice: AudioDeviceID?
+    private func updateGain() {
+        UserDefaults.standard.set(gainDB, forKey: "microphoneGainDB")
+        UserDefaults.standard.set(muted, forKey: "microphoneMuted")
+        if sentRoute == .usb { link?.send(.microphoneGain(gain)) }
     }
+
     @Published var settings = DesktopOptions() {
         didSet {
             guard settings != oldValue, screenOn else { return }
@@ -108,6 +117,10 @@ final class MacSession: ObservableObject {
     }
 
     init() {
+        let defaults = UserDefaults.standard
+        let previous = (defaults.object(forKey: "microphoneGain") as? NSNumber)?.floatValue
+        gainDB = (defaults.object(forKey: "microphoneGainDB") as? NSNumber)?.floatValue ?? Sound.previousGain(previous)
+        muted = (defaults.object(forKey: "microphoneMuted") as? Bool) ?? (previous == 0)
         display.onStart = { [weak self] size, _ in
             guard let self else { return }
             desktopInfo = "\(size.width) × \(size.height)"
@@ -129,8 +142,8 @@ final class MacSession: ObservableObject {
             }
         }
         preview.onError = { [weak self] in self?.message = $0 }
-        refreshDevices()
         monitor = DeviceMonitor { [weak self] in self?.refreshOutputs() }
+        refreshDevices()
         refreshDiscovery()
     }
 
@@ -181,6 +194,25 @@ final class MacSession: ObservableObject {
         refreshOutputs()
     }
 
+    func chooseRate(_ rate: MicrophoneRate) {
+        guard !microphone, requested != .mic, !changingRate, let device = audioDevice else { return }
+        changingRate = true
+        message = ""
+        Task {
+            defer { changingRate = false; refreshOutputs() }
+            // A USB route can negotiate a new format when iOS starts its audio session.
+            do {
+                if !usesUSBMicrophone || supportedRates.contains(rate) {
+                    try await MicrophoneOutput.selectRate(rate, on: device)
+                }
+                guard audioDevice == device else { return }
+                preferredRate = rate
+                UserDefaults.standard.set(rate.rawValue, forKey: "microphoneRate")
+                if sentRoute == .usb { link?.send(.microphoneRate(rate)) }
+            } catch { message = error.localizedDescription }
+        }
+    }
+
     func openAudioSetup() {
         guard let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.apple.audio.AudioMIDISetup"),
               NSWorkspace.shared.open(url) else {
@@ -195,7 +227,10 @@ final class MacSession: ObservableObject {
         let route: MicrophoneRoute = usesUSBMicrophone ? (canUseUSBMicrophone ? .usb : .usbUnavailable) : .stream
         guard sentRoute != route else { return }
         sentRoute = route
-        if route == .usb { link?.send(.microphoneGain(gain)) }
+        if route == .usb {
+            link?.send(.microphoneRate(preferredRate))
+            link?.send(.microphoneGain(gain))
+        }
         link?.send(.microphoneRoute(route))
         if route == .usbUnavailable && microphone {
             micLive = false
@@ -217,11 +252,19 @@ final class MacSession: ObservableObject {
     private func refreshOutputs() {
         let video = CameraSink.devices()
         let audio = MicrophoneOutput.devices()
-        let usb = MicrophoneOutput.hasUSBPhoneInput()
+        let phones = MicrophoneOutput.usbPhoneInputs()
+        let usb = !phones.isEmpty
         if usbAudioAvailable != usb { usbAudioAvailable = usb }
         syncMicrophoneRoute()
         if cameras != video { cameras = video }
         if microphones != audio { microphones = audio }
+        let device = usesUSBMicrophone ? (phones.count == 1 ? phones[0] : nil) : micDestination?.objectID
+        if device != audioDevice {
+            audioDevice = device
+            monitor?.observeRate(device)
+        }
+        actualRate = device.flatMap(MicrophoneOutput.sampleRate)
+        supportedRates = device.map(MicrophoneOutput.rates) ?? []
         // A missing destination must never redirect a live feed to a different device.
         if cameraSink?.destination != cameraDestination {
             cameraSink = nil
@@ -359,10 +402,10 @@ final class MacSession: ObservableObject {
         }
         active.onAudio = { [weak self] data in
             guard let self, microphone else { return }
-            micOutput?.samples.append(data, gain: gain)
+            let level = micOutput?.samples.append(data, gain: gain)
             let now = ProcessInfo.processInfo.systemUptime
             if now - lastMeter > 0.06 {
-                micMeter.level = min(1, Sound.peak(data) * Double(sqrt(gain)))
+                micMeter.level = level ?? min(1, Sound.peak(data) * Double(sqrt(gain)))
                 lastMeter = now
             }
         }
@@ -425,6 +468,9 @@ final class MacSession: ObservableObject {
             startScreen()
         case .directAccess(let allowed) where connected:
             directAccess = allowed
+        case .usbOutputRate(let rate) where connected && transport == .usb && (8000...192000).contains(rate):
+            phoneRate = rate
+            refreshOutputs()
         case .microphoneLevel(let value) where connected && (0...1).contains(value):
             if microphone && usesUSBMicrophone { micMeter.level = value }
         case .lens(let settings) where connected && settings.valid:
@@ -478,11 +524,13 @@ final class MacSession: ObservableObject {
         }
         self.camera = camera
         self.microphone = microphone
+        if !microphone { phoneRate = nil }
         if needsOutput { refreshOutputs() }
     }
 
     func request(_ sensor: Sensor, enable: Bool) {
         guard connected, requested == nil else { return }
+        if sensor == .mic && enable && changingRate { message = "采样率切换中，请稍后再开启"; return }
         if sensor == .mic && enable && usesUSBMicrophone && !canUseUSBMicrophone {
             message = usbAudioHelp
             return

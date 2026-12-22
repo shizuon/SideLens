@@ -275,29 +275,70 @@ private struct MacHome: View {
                 }
                 outputMenu(.mic)
             }
-            HStack(spacing: 10) {
-                Text("增益").foregroundStyle(Ink.muted)
-                Slider(value: $session.gain, in: Sound.gainRange, step: 0.05)
-                    .tint(Ink.amber).accessibilityLabel("麦克风增益")
-                    .accessibilityValue("\(gainPercent)%")
-                Menu {
-                    ForEach([0, 50, 100, 150, 200, 300, 400], id: \.self) { percent in
-                        Button(percent == 0 ? "静音" : "\(percent)%") { session.gain = Float(percent) / 100 }
+            VStack(alignment: .leading, spacing: 10) {
+                HStack(spacing: 9) {
+                    Button { session.muted.toggle() } label: {
+                        Image(systemName: session.muted ? "mic.slash.fill" : "mic.fill")
+                            .foregroundStyle(session.muted ? Ink.amber : Ink.muted)
+                            .frame(width: 22, height: 22)
                     }
-                } label: {
-                    Text("\(gainPercent)%").monospacedDigit()
+                    .buttonStyle(.plain).accessibilityLabel(session.muted ? "取消静音" : "静音")
+                    .help(session.muted ? "取消静音，恢复设定的增益" : "静音并保留增益")
+                    Slider(value: $session.gainDB, in: Sound.gainDB, step: 1)
+                        .tint(Ink.amber).accessibilityLabel("麦克风增益")
+                        .accessibilityValue(Sound.gainText(session.gainDB))
+                    Menu {
+                        Button("人声推荐  +26 dB") { session.gainDB = Sound.voiceDB }
+                        Divider()
+                        ForEach([-24, -12, -6, 0, 6, 12, 18, 24, 30, 36], id: \.self) { db in
+                            Button(Sound.gainText(Float(db))) { session.gainDB = Float(db) }
+                        }
+                    } label: {
+                        Text(Sound.gainText(session.gainDB)).monospacedDigit()
+                    }
+                    .menuStyle(.borderlessButton).frame(width: 80).accessibilityLabel("增益预设")
+                    Button { session.gainDB = 0 } label: { Image(systemName: "arrow.counterclockwise") }
+                        .buttonStyle(.plain).help("恢复到 0 dB").accessibilityLabel("复位增益")
                 }
-                .menuStyle(.borderlessButton).frame(width: 65).accessibilityLabel("增益预设")
-                Button { session.gain = 1 } label: { Image(systemName: "arrow.counterclockwise") }
-                    .buttonStyle(.plain).help("恢复到 100%").accessibilityLabel("复位增益")
+                HStack(spacing: 10) {
+                    Text("采样率").foregroundStyle(Ink.muted)
+                    Picker("采样率", selection: Binding(get: { session.preferredRate }, set: session.chooseRate)) {
+                        ForEach(MicrophoneRate.allCases) { rate in
+                            Text(rate.label).tag(rate)
+                                .disabled(!session.usesUSBMicrophone && !session.supportedRates.contains(rate))
+                        }
+                    }.labelsHidden().pickerStyle(.segmented).frame(width: 192)
+                        .disabled(session.actualRate == nil || session.microphone || session.requested == .mic || session.changingRate)
+                    Spacer(minLength: 0)
+                    if session.microphone {
+                        MicrophonePeak(meter: session.micMeter)
+                    }
+                }
+                Text(rateStatus).foregroundStyle(Ink.muted).fixedSize(horizontal: false, vertical: true)
             }
-            .font(.system(size: 12)).padding(.leading, 66).padding(.trailing, 20).padding(.bottom, 15)
+            .font(.system(size: 12)).padding(.leading, 28).padding(.trailing, 20).padding(.bottom, 15)
         }
         .background(Ink.panel, in: RoundedRectangle(cornerRadius: 20))
         .overlay(RoundedRectangle(cornerRadius: 20).stroke(Ink.rule))
     }
 
-    private var gainPercent: Int { Int((session.gain * 100).rounded()) }
+    private var rateStatus: String {
+        guard let actual = session.actualRate else { return "选择在线的输出设备后可设置采样率" }
+        if session.changingRate { return "正在切换采样率" }
+        let label = MicrophoneRate(rawValue: actual)?.label ?? "\(actual) Hz"
+        var status = "实际输出 " + label
+        if let phone = session.phoneRate, phone != actual {
+            status += " · 手机 \(phone) Hz"
+        }
+        if !session.supportedRates.contains(.studio) && session.preferredRate == .studio {
+            status += " · 48 kHz 请在「输出」选支持的设备"
+        } else if session.microphone {
+            status += " · 关闭麦克风后可切换采样率"
+        } else if session.usesUSBMicrophone {
+            status += " · 开启收音时向 iPhone 请求所选采样率"
+        }
+        return status
+    }
 
     private var lensSettings: some View {
         let lens = Binding(get: { session.lens }, set: session.setLens)
@@ -354,7 +395,10 @@ private struct MacHome: View {
                     if session.micDestination == nil && current != MicrophoneOutput.uid && !session.usesUSBMicrophone {
                         Text("所选麦克风已离线").tag(current).disabled(true)
                     }
-                    ForEach(session.microphones) { device in Text(device.name).tag(device.id) }
+                    ForEach(session.microphones) { device in
+                        let rate = MicrophoneOutput.sampleRate(device.objectID).flatMap(MicrophoneRate.init(rawValue:))
+                        Text(device.name + (rate.map { " · " + $0.label } ?? "")).tag(device.id)
+                    }
                 }
             }
             .pickerStyle(.inline)
@@ -390,7 +434,7 @@ private struct MacHome: View {
 
     private var micDetail: String {
         if session.requested == .mic { return session.directAccess || session.microphone ? "正在切换" : "等待 iPhone 确认" }
-        if session.microphone && session.gain == 0 { return "麦克风已静音 · 增益 0%" }
+        if session.microphone && session.muted { return "已静音 · " + session.microphoneName }
         if session.usesUSBMicrophone {
             if session.micLive { return "iPhone · USB 直连中" }
             return session.canUseUSBMicrophone ? session.microphoneName : session.usbAudioHelp
@@ -517,6 +561,16 @@ private struct WirelessSettings: View {
                 }
             }.controlSize(.small)
         }.onAppear { mode.refresh() }
+    }
+}
+
+private struct MicrophonePeak: View {
+    @ObservedObject var meter: MicrophoneMeter
+    var body: some View {
+        let db = 40 * log10(meter.level)
+        return Text(db < -90 ? "−∞ dBFS" : String(format: "%.0f dBFS", db))
+            .monospacedDigit().foregroundStyle(db > -3 ? Ink.amber : Ink.muted)
+            .help("麦克风输出峰值，接近 0 dBFS 时请降低增益")
     }
 }
 

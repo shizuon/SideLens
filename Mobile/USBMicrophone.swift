@@ -1,10 +1,13 @@
 import AVFoundation
+import AudioToolbox
 
 /// Audio MIDI Setup receives the iPhone's playback stream over the cable.
 /// Only monitor the built-in microphone while the negotiated USB route exists.
 final class USBMicrophone {
     private let engine = AVAudioEngine()
-    private let amplifier = AVAudioUnitEQ(numberOfBands: 1)
+    private let limiter = AVAudioUnitEffect(audioComponentDescription: AudioComponentDescription(
+        componentType: kAudioUnitType_Effect, componentSubType: kAudioUnitSubType_PeakLimiter,
+        componentManufacturer: kAudioUnitManufacturer_Apple, componentFlags: 0, componentFlagsMask: 0))
     private var observer: NSObjectProtocol?
 
     private static var routed: Bool {
@@ -13,10 +16,18 @@ final class USBMicrophone {
             route.outputs.count == 1 && route.outputs.first?.portType == .usbAudio
     }
 
-    func setGain(_ gain: Float) {
-        guard Self.routed else { return }
-        amplifier.globalGain = 20 * log10(max(1, gain))
-        engine.mainMixerNode.outputVolume = min(1, gain)
+    var outputRate: Int { Int(engine.outputNode.outputFormat(forBus: 0).sampleRate.rounded()) }
+
+    func setGain(_ gain: Float) throws {
+        let mixer = engine.mainMixerNode
+        guard gain > 0, Self.routed else { mixer.outputVolume = 0; return }
+        // Offset the final attenuation so speech below the limiter keeps the selected gain.
+        guard let preGain = limiter.auAudioUnit.parameterTree?.parameter(withAddress: AUParameterAddress(kLimiterParam_PreGain)) else {
+            mixer.outputVolume = 0
+            throw Feedback("USB 麦克风限幅器不可用")
+        }
+        preGain.value = 20 * log10(gain) + 2
+        mixer.outputVolume = Sound.amplitude(-2)
     }
 
     func start(gain: Float, level: @escaping (Double) -> Void, disconnected: @escaping () -> Void) throws {
@@ -31,10 +42,9 @@ final class USBMicrophone {
         guard format.channelCount > 0, format.sampleRate > 0 else { throw Feedback("USB 录音格式不可用") }
         let mixer = engine.mainMixerNode
         mixer.outputVolume = 0
-        amplifier.bands[0].bypass = true
-        engine.attach(amplifier)
-        engine.connect(source, to: amplifier, format: format)
-        engine.connect(amplifier, to: mixer, format: format)
+        engine.attach(limiter)
+        engine.connect(source, to: limiter, format: format)
+        engine.connect(limiter, to: mixer, format: format)
         mixer.installTap(onBus: 0, bufferSize: 2048, format: nil) { buffer, _ in
             guard let samples = buffer.floatChannelData?[0] else { return }
             var peak: Float = 0
@@ -50,7 +60,7 @@ final class USBMicrophone {
         do {
             try engine.start()
             guard Self.routed else { throw Feedback("USB 音频已断开") }
-            setGain(gain)
+            try setGain(gain)
         } catch {
             stop()
             throw error

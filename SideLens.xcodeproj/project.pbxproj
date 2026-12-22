@@ -33,6 +33,7 @@
 		56C351CDA0DF83F8317D3178 /* VideoSurface.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6284DCEF13E0ABE6DFB18864 /* VideoSurface.swift */; };
 		56FAE72D8C1954DC25003A51 /* Capture.swift in Sources */ = {isa = PBXBuildFile; fileRef = 536C8C64A2EFA9D230723EEA /* Capture.swift */; };
 		57B12B7A318B37ED42D06FE0 /* CameraSink.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2F787D57252D12DC381F9939 /* CameraSink.swift */; };
+		5BC47D9283996A09465A7677 /* USBMicrophone.swift in Sources */ = {isa = PBXBuildFile; fileRef = EDFB1E9C59E1654039EC3937 /* USBMicrophone.swift */; };
 		665BF1F944C61ADDAEE35877 /* Display.swift in Sources */ = {isa = PBXBuildFile; fileRef = 10B4B3ED3E6D5616C2EB7AFE /* Display.swift */; };
 		6C85AFD13FC12458AE2D9044 /* PCMConverter.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9B01E5E8A8E667B803236934 /* PCMConverter.swift */; };
 		6F0D23B3E06B747A4A4BEA59 /* local.sidelens.camera.extension.systemextension in Embed Dependencies */ = {isa = PBXBuildFile; fileRef = 03FA2AD3E678FB8691B06E88 /* local.sidelens.camera.extension.systemextension */; settings = {ATTRIBUTES = (CodeSignOnCopy, RemoveHeadersOnCopy, ); }; };
@@ -61,6 +62,7 @@
 		EF72C5FEB780695A976EB94D /* VideoFlow.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3800F932E296B2ECB2DD04DE /* VideoFlow.swift */; };
 		F4FC83AD826F7B52FBE3927E /* MicrophoneDeviceTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8586457287C8A2EB97ABC34E /* MicrophoneDeviceTests.swift */; };
 		F648CE401DDD062D3003A1AB /* Service.swift in Sources */ = {isa = PBXBuildFile; fileRef = 66B4771D05E852528800D37C /* Service.swift */; };
+		F73D4D53EB7A18E09956F81E /* PictureInPicture.swift in Sources */ = {isa = PBXBuildFile; fileRef = E78E5E35138E46B1DD1C381F /* PictureInPicture.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -178,7 +180,9 @@
 		E18742885C0FA684F97BDCB5 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
 		E2E72E8A594606FA5E6EB63B /* Design.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Design.swift; sourceTree = "<group>"; };
 		E7651D8A1B13EB4201A12234 /* PhoneSession.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PhoneSession.swift; sourceTree = "<group>"; };
+		E78E5E35138E46B1DD1C381F /* PictureInPicture.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PictureInPicture.swift; sourceTree = "<group>"; };
 		ED7805ABCD5957E838D4B234 /* SideLensMobile.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = SideLensMobile.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		EDFB1E9C59E1654039EC3937 /* USBMicrophone.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = USBMicrophone.swift; sourceTree = "<group>"; };
 		F26D167EEC9D1266BD22E801 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
 		FBF96D8772DE4B09FDC70049 /* main.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = main.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
@@ -209,7 +213,9 @@
 				536C8C64A2EFA9D230723EEA /* Capture.swift */,
 				F26D167EEC9D1266BD22E801 /* Info.plist */,
 				E7651D8A1B13EB4201A12234 /* PhoneSession.swift */,
+				E78E5E35138E46B1DD1C381F /* PictureInPicture.swift */,
 				C703F93347AE1C16447BAE7B /* SideLensMobile.swift */,
+				EDFB1E9C59E1654039EC3937 /* USBMicrophone.swift */,
 			);
 			path = Mobile;
 			sourceTree = "<group>";
@@ -618,8 +624,10 @@
 				A149681C1AFEE352FAE8345C /* PCMConverter.swift in Sources */,
 				EBC23AF98FAE6CB5BDFE6755 /* PanelRateHold.swift in Sources */,
 				718B0282F64949A16DCDCCF0 /* PhoneSession.swift in Sources */,
+				F73D4D53EB7A18E09956F81E /* PictureInPicture.swift in Sources */,
 				E78733EF50C7D73C67ED9575 /* SideLensMobile.swift in Sources */,
 				197022369DB4390E4E3A421B /* Sound.swift in Sources */,
+				5BC47D9283996A09465A7677 /* USBMicrophone.swift in Sources */,
 				ED964BC1E83186DDE10A3395 /* Video.swift in Sources */,
 				EF72C5FEB780695A976EB94D /* VideoFlow.swift in Sources */,
 				56C351CDA0DF83F8317D3178 /* VideoSurface.swift in Sources */,
@@ -779,6 +787,7 @@
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CODE_SIGN_IDENTITY = "iPhone Developer";
+				CURRENT_PROJECT_VERSION = 8;
 				ENABLE_HARDENED_RUNTIME = NO;
 				INFOPLIST_FILE = Mobile/Info.plist;
 				LD_RUNPATH_SEARCH_PATHS = (
@@ -796,7 +805,7 @@
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				COMBINE_HIDPI_IMAGES = YES;
-				CURRENT_PROJECT_VERSION = 8;
+				CURRENT_PROJECT_VERSION = 9;
 				INFOPLIST_FILE = Mac/Info.plist;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
@@ -1014,6 +1023,7 @@
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CODE_SIGN_IDENTITY = "iPhone Developer";
+				CURRENT_PROJECT_VERSION = 8;
 				ENABLE_HARDENED_RUNTIME = NO;
 				INFOPLIST_FILE = Mobile/Info.plist;
 				LD_RUNPATH_SEARCH_PATHS = (
@@ -1032,7 +1042,7 @@
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CODE_SIGN_INJECT_BASE_ENTITLEMENTS = NO;
 				COMBINE_HIDPI_IMAGES = YES;
-				CURRENT_PROJECT_VERSION = 8;
+				CURRENT_PROJECT_VERSION = 9;
 				INFOPLIST_FILE = Mac/Info.plist;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",

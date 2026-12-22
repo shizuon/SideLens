@@ -3,6 +3,17 @@ import XCTest
 @testable import SideLens
 
 final class MicrophoneDeviceTests: XCTestCase {
+    func testUSBInputDoesNotOpenAsVirtualOutput() {
+        XCTAssertThrowsError(try MicrophoneOutput(uid: MicrophoneOutput.usbRouteID))
+        let phones = allDevices().filter { device in
+            transport(of: device) == kAudioDeviceTransportTypeUSB &&
+                uid(of: device)?.hasPrefix("AppleUSBAudioEngine:Apple Inc.:iPhone") == true &&
+                channels(of: device, input: true) > 0 && channels(of: device, input: false) == 0
+        }
+        XCTAssertEqual(MicrophoneOutput.hasUSBPhoneInput(), !phones.isEmpty)
+        XCTAssertTrue(Set(phones).isDisjoint(with: MicrophoneOutput.devices().map(\.objectID)))
+    }
+
     func testMonoAndMultichannelAtDeviceRate() {
         let samples = SoundBuffer()
         let pattern = (0..<960).map { Int16($0 * 16) }

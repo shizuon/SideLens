@@ -56,9 +56,14 @@ enum Sensor: String, Codable {
     case camera = "摄像头", mic = "麦克风"
 }
 
+enum MicrophoneRoute: String, Codable {
+    case stream, usb, usbUnavailable
+}
+
 struct DisplayCapabilities: Codable, Equatable {
     let refresh: Int
     let hevc: Bool
+    var supportsUSBMicrophone: Bool? = nil
     var valid: Bool { (1...120).contains(refresh) }
 }
 
@@ -70,6 +75,7 @@ struct PlaybackReport: Codable {
     let elapsed: Double
     let frames: Int
     let presented: Int
+    var pipFrames: Int? = nil
 }
 
 enum Message: Codable {
@@ -80,7 +86,8 @@ enum Message: Codable {
     case display(enabled: Bool, title: String)
     case requestDisplay(Bool)
     case requestSensor(Sensor, Bool)
-    case sensors(camera: Bool, mic: Bool, front: Bool)
+    case microphoneRoute(MicrophoneRoute)
+    case sensors(camera: Bool, mic: Bool, front: Bool, usbAudio: Bool? = nil)
     case flip
     case notice(String)
 }

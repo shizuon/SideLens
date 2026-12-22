@@ -7,6 +7,9 @@ final class PhoneCapture: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate
     private let session = AVCaptureSession()
     private let video = AVCaptureVideoDataOutput()
     private let audio = AVCaptureAudioDataOutput()
+    private let recording = AVCaptureSession()
+    private var direct: USBMicrophone?
+    private var floating = false
     private var camera: AVCaptureDeviceInput?
     private var microphone: AVCaptureDeviceInput?
     private var compressor: VideoEncoder?
@@ -17,7 +20,7 @@ final class PhoneCapture: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate
     private var observers: [NSObjectProtocol] = []
     private weak var link: Link?
     private var lastMeter = 0.0
-    var onState: (Bool, Bool, Bool) -> Void = { _, _, _ in }
+    var onState: (Bool, Bool, Bool, Bool) -> Void = { _, _, _, _ in }
     var onError: (String) -> Void = { _ in }
     var onImage: (CVPixelBuffer) -> Void = { _ in }
     var onLevel: (Double) -> Void = { _ in }
@@ -25,34 +28,41 @@ final class PhoneCapture: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate
     override init() {
         super.init()
         session.automaticallyConfiguresApplicationAudioSession = false
+        recording.automaticallyConfiguresApplicationAudioSession = false
+        if session.isMultitaskingCameraAccessSupported { session.isMultitaskingCameraAccessEnabled = true }
         video.alwaysDiscardsLateVideoFrames = true
         video.setSampleBufferDelegate(self, queue: queue)
         audio.setSampleBufferDelegate(self, queue: queue)
-        for event in [AVCaptureSession.runtimeErrorNotification, AVCaptureSession.wasInterruptedNotification] {
-            let observer = NotificationCenter.default.addObserver(forName: event, object: session, queue: nil) {
-                [weak self] _ in
-                self?.queue.async { [weak self] in
-                    guard let self, self.camera != nil || self.microphone != nil else { return }
-                    self.shutdown()
-                    self.publish()
-                    self.onError("采集中断，请重新开启摄像头或麦克风")
+        // The user may foreground another camera app without interrupting the microphone.
+        for (capture, sensor) in [(session, Sensor.camera), (recording, .mic)] {
+            for event in [AVCaptureSession.runtimeErrorNotification, AVCaptureSession.wasInterruptedNotification] {
+                let token = NotificationCenter.default.addObserver(forName: event, object: capture, queue: nil) {
+                    [weak self] _ in
+                    self?.fail(sensor, message: "iPhone 的" + sensor.rawValue + "被中断，恢复后可在映伴中重新开启")
                 }
+                observers.append(token)
             }
-            observers.append(observer)
         }
+        let token = NotificationCenter.default.addObserver(forName: AVAudioSession.interruptionNotification,
+            object: AVAudioSession.sharedInstance(), queue: nil) { [weak self] note in
+            if note.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt == AVAudioSession.InterruptionType.began.rawValue {
+                self?.fail(.mic, message: "麦克风被系统中断，请重新开启")
+            }
+        }
+        observers.append(token)
     }
 
     deinit {
         for observer in observers { NotificationCenter.default.removeObserver(observer) }
     }
 
-    func set(_ sensor: Sensor, enabled: Bool, link: Link) {
+    func set(_ sensor: Sensor, enabled: Bool, link: Link, usb: Bool = false) {
         queue.async { [self] in
             self.link = link
             do {
                 switch sensor {
                 case .camera: try configureCamera(enabled: enabled, front: front)
-                case .mic: try configureMicrophone(enabled: enabled)
+                case .mic: try configureMicrophone(enabled: enabled, usb: usb)
                 }
                 reconcile()
             } catch { onError(error.localizedDescription) }
@@ -95,29 +105,46 @@ final class PhoneCapture: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate
         }
     }
 
+    var supportsMultitaskingCamera: Bool { session.isMultitaskingCameraAccessEnabled }
+
+    func setPictureAudio(_ enabled: Bool, completion: @escaping (String?) -> Void = { _ in }) {
+        queue.async { [self] in
+            floating = enabled
+            if microphone == nil && direct == nil {
+                do { try updatePlayback() }
+                catch {
+                    floating = false
+                    completion("画中画音频会话启动失败 · " + error.localizedDescription)
+                    return
+                }
+            }
+            completion(nil)
+        }
+    }
+
     private func shutdown() {
         if session.isRunning { session.stopRunning() }
         session.beginConfiguration()
         removeCamera()
-        if let microphone {
-            session.removeInput(microphone)
-            session.removeOutput(audio)
-            self.microphone = nil
-            deactivateAudio()
-        }
         session.commitConfiguration()
+        let hadAudio = floating || microphone != nil || direct != nil
+        floating = false
+        removeMicrophone()
+        if hadAudio { deactivateAudio() }
     }
 
     private func publish() {
-        onState(camera != nil, microphone != nil, front)
+        onState(camera != nil, microphone != nil || direct != nil, front, direct != nil)
     }
 
     private func reconcile() {
-        if camera != nil || microphone != nil {
+        if camera != nil {
             if !session.isRunning { session.startRunning() }
             if !session.isRunning {
-                shutdown()
-                onError("无法启动采集，请检查相机与麦克风权限")
+                session.beginConfiguration()
+                removeCamera()
+                session.commitConfiguration()
+                onError("无法启动相机，请检查相机权限")
             }
         } else if session.isRunning { session.stopRunning() }
     }
@@ -225,35 +252,65 @@ final class PhoneCapture: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate
         throw Feedback("镜头没有可用的 1080p 或 720p 视频格式")
     }
 
-    private func configureMicrophone(enabled: Bool) throws {
-        guard enabled != (microphone != nil) else { return }
-        if !enabled, let microphone {
-            session.beginConfiguration()
-            session.removeInput(microphone)
-            session.removeOutput(audio)
-            self.microphone = nil
-            session.commitConfiguration()
-            deactivateAudio()
+    private func configureMicrophone(enabled: Bool, usb: Bool) throws {
+        guard enabled != (microphone != nil || direct != nil) else { return }
+        if !enabled {
+            removeMicrophone()
+            try updatePlayback()
             return
         }
-        guard let device = AVCaptureDevice.default(for: .audio) else { throw Feedback("没有可用的麦克风") }
-        let input = try AVCaptureDeviceInput(device: device)
         let route = AVAudioSession.sharedInstance()
-        try route.setCategory(.record, mode: .measurement)
-        try route.setPreferredSampleRate(Sound.rate)
-        try route.setActive(true)
-        session.beginConfiguration()
-        defer { session.commitConfiguration() }
-        guard session.canAddInput(input) else { deactivateAudio(); throw Feedback("无法连接麦克风") }
-        session.addInput(input)
-        guard session.canAddOutput(audio) else {
-            session.removeInput(input)
-            deactivateAudio()
-            throw Feedback("无法读取麦克风")
+        do {
+            try route.setCategory(.playAndRecord, mode: .measurement, options: usb ? [] : [.mixWithOthers])
+            if !usb { try route.setPreferredSampleRate(Sound.rate) }
+            try route.setActive(true)
+            if usb {
+                let monitor = USBMicrophone()
+                try monitor.start(level: onLevel) { [weak self, weak monitor] in
+                    self?.queue.async { [weak self, weak monitor] in
+                        guard let self, let monitor, self.direct === monitor else { return }
+                        self.fail(.mic, message: "USB 音频已断开，已停止收音")
+                    }
+                }
+                direct = monitor
+                return
+            }
+            guard let device = AVCaptureDevice.default(for: .audio) else { throw Feedback("没有可用的麦克风") }
+            let input = try AVCaptureDeviceInput(device: device)
+            guard recording.canAddInput(input) else { throw Feedback("无法连接麦克风") }
+            recording.addInput(input)
+            guard recording.canAddOutput(audio) else {
+                recording.removeInput(input)
+                throw Feedback("无法读取麦克风")
+            }
+            recording.addOutput(audio)
+            microphone = input
+            converter = PCMConverter()
+            recording.startRunning()
+            if !recording.isRunning { throw Feedback("麦克风启动失败") }
+        } catch {
+            removeMicrophone()
+            try updatePlayback()
+            throw error
         }
-        session.addOutput(audio)
-        microphone = input
-        converter = PCMConverter()
+    }
+
+    private func removeMicrophone() {
+        direct?.stop()
+        direct = nil
+        if let microphone {
+            recording.stopRunning()
+            recording.removeInput(microphone)
+            recording.removeOutput(audio)
+            self.microphone = nil
+        }
+    }
+
+    private func updatePlayback() throws {
+        guard floating else { deactivateAudio(); return }
+        let route = AVAudioSession.sharedInstance()
+        try route.setCategory(.playback, mode: .moviePlayback, options: [.mixWithOthers])
+        try route.setActive(true)
     }
 
     private func deactivateAudio() {
@@ -263,8 +320,20 @@ final class PhoneCapture: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate
 
     private func fail(_ sensor: Sensor, message: String) {
         queue.async { [weak self] in
-            guard let self, let link = self.link else { return }
-            self.set(sensor, enabled: false, link: link)
+            guard let self, self.link != nil else { return }
+            if sensor == .camera {
+                guard self.camera != nil else { return }
+                self.session.beginConfiguration()
+                self.removeCamera()
+                self.session.commitConfiguration()
+                self.reconcile()
+            } else {
+                guard self.microphone != nil || self.direct != nil else { return }
+                self.removeMicrophone()
+                do { try self.updatePlayback() }
+                catch { self.onError(error.localizedDescription) }
+            }
+            self.publish()
             self.onError(message)
         }
     }

@@ -16,6 +16,9 @@ final class PhoneSession: ObservableObject {
     @Published private(set) var title = ""
     @Published private(set) var camera = false
     @Published private(set) var mic = false
+    @Published private(set) var micRoute: MicrophoneRoute = .stream
+    @Published private(set) var pictureActive = false
+    @Published private(set) var picturePreparing = false
     @Published private(set) var front = true
     @Published private(set) var level: Double = 0
     @Published private(set) var pending: Sensor?
@@ -27,6 +30,9 @@ final class PhoneSession: ObservableObject {
     let monitor = VideoSurface()
     let preview = VideoSurface()
     private let cameraSession = PhoneCapture()
+    private let picture = StreamPicture()
+    private var usbAudio = false
+    private var layout = FloatingLayout(cameraPrimary: false, showInset: true, top: true, trailing: true, fillCamera: true)
     private var listener: NWListener?
     private var activeLink: Link?
     private var size: Panel?
@@ -39,7 +45,8 @@ final class PhoneSession: ObservableObject {
         let screen = UIApplication.shared.connectedScenes.compactMap { ($0 as? UIWindowScene)?.screen }.first
         let maximum = screen?.maximumFramesPerSecond ?? 60
         let rate = ProcessInfo.processInfo.isLowPowerModeEnabled ? 60 : min(120, maximum)
-        return DisplayCapabilities(refresh: rate, hevc: VTIsHardwareDecodeSupported(kCMVideoCodecType_HEVC))
+        return DisplayCapabilities(refresh: rate, hevc: VTIsHardwareDecodeSupported(kCMVideoCodecType_HEVC),
+                                   supportsUSBMicrophone: transport == .usb)
     }
 
     func powerChanged() {
@@ -50,21 +57,47 @@ final class PhoneSession: ObservableObject {
         monitor.onPresented = { [weak self] in
             DispatchQueue.main.async { self?.stats.presented += 1 }
         }
-        monitor.onFrame = { [weak self] _ in
-            if self?.hasDesktop == false { self?.hasDesktop = true }
+        monitor.onFrame = { [weak self] frame in
+            guard let self else { return }
+            if !hasDesktop { hasDesktop = true; updatePicture() }
+            if picture.desktopFrame(frame) && pictureActive { stats.submitted += 1 }
         }
+        preview.onFrame = { [weak self] frame in self?.picture.cameraFrame(frame) }
         monitor.onError = { [weak self] message in self?.error = message }
-        cameraSession.onState = { [weak self] camera, mic, front in
+        picture.onStart = { [weak self] in
+            guard let self else { return }
+            picturePreparing = false
+            pictureActive = true
+            stats = PlaybackStats()
+        }
+        picture.onHomeUnavailable = { [weak self] in
+            self?.error = "画中画已启动，请上滑返回主屏幕"
+        }
+        picture.onStop = { [weak self] returning, failure in
+            guard let self else { return }
+            picturePreparing = false
+            pictureActive = false
+            stats = PlaybackStats()
+            if !foreground && !returning {
+                disconnect()
+            } else {
+                cameraSession.setPictureAudio(false)
+            }
+            if let failure { error = failure }
+        }
+        cameraSession.onState = { [weak self] camera, mic, front, usb in
             DispatchQueue.main.async {
                 guard let self, self.connected else { return }
                 self.pending = nil
                 let changedLens = self.front != front
                 self.camera = camera
                 self.mic = mic
+                self.usbAudio = usb
                 self.front = front
                 if !camera { self.preview.flush() }
                 if !mic { self.level = 0 }
                 if changedLens || !camera { self.resetLens() }
+                self.updatePicture()
                 self.report()
             }
         }
@@ -87,19 +120,63 @@ final class PhoneSession: ObservableObject {
     }
 
     func activate() {
+        let returningFromBackground = !foreground && pictureActive
         foreground = true
+        monitor.inline = true
+        preview.inline = true
+        if returningFromBackground { picture.resumeInline() }
         if listener == nil && activeLink == nil { listen() }
     }
 
     func suspend() {
         foreground = false
+        monitor.inline = false
+        preview.inline = false
         stopListener()
+        if connected && (pictureActive || picturePreparing) {
+            if confirm != nil { decline() }
+            return
+        }
         if let activeLink { activeLink.close() } else { reset() }
+    }
+
+    func togglePicture(_ layout: FloatingLayout) {
+        guard !picturePreparing else { return }
+        if pictureActive { picture.stop(); return }
+        guard foreground, connected, let link = activeLink else { return }
+        self.layout = layout
+        picturePreparing = true
+        error = ""
+        cameraSession.setPictureAudio(true) { [weak self, weak link] failure in
+            DispatchQueue.main.async {
+                guard let self, let link, self.activeLink === link, self.picturePreparing else { return }
+                if let failure {
+                    self.picturePreparing = false
+                    self.error = failure
+                    if !self.foreground { self.disconnect() }
+                    return
+                }
+                self.picture.start(desktop: self.monitor, preview: self.preview, layout: self.layout,
+                                   front: self.front, microphone: self.mic)
+                if self.camera && !self.cameraSession.supportsMultitaskingCamera {
+                    self.error = "这台 iPhone 暂不支持画中画相机，切到其他应用时相机可能暂停"
+                }
+            }
+        }
+    }
+
+    func changeLayout(_ layout: FloatingLayout) {
+        self.layout = layout
+        updatePicture()
+    }
+
+    private func updatePicture() {
+        picture.update(desktop: monitor, preview: preview, front: front, microphone: mic, layout: layout)
     }
 
     func updateSize(_ pixels: CGSize) {
         let panel = Panel(width: Int(pixels.width.rounded()), height: Int(pixels.height.rounded()))
-        guard panel.valid, panel != size else { return }
+        guard foreground || size == nil, panel.valid, panel != size else { return }
         size = panel
         rotation?.cancel()
         if connected {
@@ -193,9 +270,14 @@ final class PhoneSession: ObservableObject {
         connected = false
         confirm = nil
         pending = nil
+        picture.reset()
+        pictureActive = false
+        picturePreparing = false
         cameraSession.stop()
         camera = false
         mic = false
+        usbAudio = false
+        micRoute = .stream
         level = 0
         rotation?.cancel()
         resetLens()
@@ -213,7 +295,7 @@ final class PhoneSession: ObservableObject {
             while !Task.isCancelled {
                 do { try await Task.sleep(for: .seconds(5)) } catch { return }
                 guard let self, let activeLink else { return }
-                activeLink.send(.playback(stats.report()))
+                activeLink.send(.playback(stats.report(floating: pictureActive)))
             }
         }
     }
@@ -225,6 +307,7 @@ final class PhoneSession: ObservableObject {
         title = ""
         hasDesktop = false
         monitor.flush()
+        updatePicture()
     }
 
     private func handle(_ event: Message) {
@@ -235,8 +318,15 @@ final class PhoneSession: ObservableObject {
         case .requestSensor(let sensor, let enabled):
             guard pending == nil && confirm == nil else { activeLink?.send(.notice("请先处理手机上的请求")); return }
             if isOn(sensor) == enabled { report() }
+            else if enabled && !foreground { activeLink?.send(.notice("请先回到 iPhone 上的映伴，再开启" + sensor.rawValue)) }
             else if enabled { confirm = sensor }
             else { toggle(sensor) }
+        case .microphoneRoute(let next) where transport == .usb:
+            if micRoute != next {
+                if confirm == .mic { decline() }
+                micRoute = next
+                if mic { toggle(.mic) }
+            }
         case .flip:
             if camera { flip() }
         case .notice(let message): error = message
@@ -244,7 +334,9 @@ final class PhoneSession: ObservableObject {
         }
     }
 
-    private func report() { activeLink?.send(.sensors(camera: camera, mic: mic, front: front)) }
+    private func report() {
+        activeLink?.send(.sensors(camera: camera, mic: mic, front: front, usbAudio: usbAudio ? true : nil))
+    }
 
     func isOn(_ sensor: Sensor) -> Bool { sensor == .mic ? mic : camera }
     func requestDisplay() { activeLink?.send(.requestDisplay(!screenOn)) }
@@ -259,11 +351,22 @@ final class PhoneSession: ObservableObject {
             cameraSession.set(sensor, enabled: false, link: link)
             return
         }
+        let route = micRoute
+        if sensor == .mic && route == .usbUnavailable {
+            pending = nil
+            error = "请在 Mac 的「音频 MIDI 设置」启用 iPhone，再连接映伴"
+            link.send(.notice(error))
+            report()
+            return
+        }
         Task { [weak self, weak link] in
             let allowed = await AVCaptureDevice.requestAccess(for: sensor == .camera ? .video : .audio)
             guard let self, let link, self.activeLink === link, self.connected else { return }
-            if allowed {
-                cameraSession.set(sensor, enabled: true, link: link)
+            if !foreground || (sensor == .mic && route != micRoute) {
+                pending = nil
+                report()
+            } else if allowed {
+                cameraSession.set(sensor, enabled: true, link: link, usb: sensor == .mic && route == .usb)
             } else {
                 pending = nil
                 error = "请在「设置 → 映伴」允许使用" + sensor.rawValue
@@ -292,6 +395,7 @@ private struct PlaybackStats {
     private var frames = 0
     private var intervals: [Double] = []
     var presented = 0
+    var submitted = 0
 
     mutating func receive() {
         let now = ProcessInfo.processInfo.systemUptime
@@ -300,16 +404,17 @@ private struct PlaybackStats {
         frames += 1
     }
 
-    mutating func report() -> PlaybackReport {
+    mutating func report(floating: Bool) -> PlaybackReport {
         let now = ProcessInfo.processInfo.systemUptime
         let elapsed = now - start
         intervals.sort()
         let p95 = intervals.isEmpty ? 0 : intervals[Int(ceil(Double(intervals.count) * 0.95)) - 1]
         let report = PlaybackReport(received: Double(frames) / elapsed, displayed: Double(presented) / elapsed,
                                     p95: p95, stalls: intervals.filter { $0 > 50 }.count,
-                                    elapsed: elapsed, frames: frames, presented: presented)
+                                    elapsed: elapsed, frames: frames, presented: presented, pipFrames: floating ? submitted : nil)
         frames = 0
         presented = 0
+        submitted = 0
         intervals.removeAll(keepingCapacity: true)
         start = now
         return report

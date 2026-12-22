@@ -4,6 +4,25 @@ import Network
 @testable import SideLens
 
 final class SideLensTests: XCTestCase {
+    func testVoiceRouteAndPictureReport() throws {
+        let encoder = JSONEncoder()
+        let decoder = JSONDecoder()
+        let previous = Data(#"{"sensors":{"camera":true,"mic":true,"front":true}}"#.utf8)
+        guard case .sensors(true, true, true, nil) = try decoder.decode(Message.self, from: previous) else {
+            return XCTFail("A regular microphone must remain on the media link")
+        }
+        let mic = Message.sensors(camera: true, mic: true, front: false, usbAudio: true)
+        guard case .sensors(true, true, false, true) = try decoder.decode(Message.self, from: encoder.encode(mic)) else {
+            return XCTFail("USB microphone state was lost")
+        }
+        let report = PlaybackReport(received: 60, displayed: 0, p95: 17, stalls: 0, elapsed: 5, frames: 300,
+                                    presented: 0, pipFrames: 275)
+        let item = try decoder.decode(Message.self, from: encoder.encode(Message.playback(report)))
+        guard case .playback(let received) = item else { return XCTFail("Playback report was lost") }
+        XCTAssertEqual(received.pipFrames, 275)
+        XCTAssertEqual(received.presented, 0)
+    }
+
     func testNativeLandscapeAndPortraitMatchThe14ProMax() {
         var settings = DesktopOptions()
         XCTAssertEqual(settings.desktop(for: Panel(width: 2796, height: 1290)), Panel(width: 1398, height: 644))

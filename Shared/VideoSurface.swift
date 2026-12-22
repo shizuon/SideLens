@@ -12,6 +12,10 @@ final class VideoSurface {
     var onError: (String) -> Void = { _ in }
     #if os(iOS)
     var onPresented: (() -> Void)?
+    var pictureSource: UIView? { view }
+    var inline = true {
+        didSet { if inline && !oldValue { view?.present(image) } }
+    }
     #endif
 
     func attach(_ view: PixelView) {
@@ -24,7 +28,11 @@ final class VideoSurface {
 
     func present(_ pixel: CVPixelBuffer) {
         image = pixel
+        #if os(iOS)
+        if inline { view?.present(pixel) }
+        #else
         view?.present(pixel)
+        #endif
         onFrame(pixel)
     }
 
@@ -198,7 +206,7 @@ final class PixelView: UIView {
     }
 
     private func render(report: (() -> Void)? = nil) {
-        guard window != nil, !bounds.isEmpty else { return }
+        guard let window, window.windowScene?.activationState != .background, !bounds.isEmpty else { return }
         presenter.submit(current, to: metal, fill: fill, report: report)
     }
 }

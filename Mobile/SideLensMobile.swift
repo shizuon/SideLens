@@ -12,6 +12,9 @@ struct SideLensMobile: App {
                 .onReceive(NotificationCenter.default.publisher(for: .NSProcessInfoPowerStateDidChange)) { _ in
                     phone.powerChanged()
                 }
+                .onReceive(NotificationCenter.default.publisher(for: UIApplication.protectedDataWillBecomeUnavailableNotification)) { _ in
+                    phone.disconnect()
+                }
                 .onChange(of: phase, initial: true) { _, current in
                     if current == .active { phone.activate() }
                     if current == .background { phone.suspend() }
@@ -33,6 +36,10 @@ private struct PhoneHome: View {
     @State private var top = true
     @State private var trailing = true
 
+    private var floatingLayout: FloatingLayout {
+        FloatingLayout(cameraPrimary: cameraPrimary, showInset: showInset, top: top, trailing: trailing, fillCamera: fillScreen)
+    }
+
     var body: some View {
         GeometryReader { proxy in
             let wide = proxy.size.width > proxy.size.height
@@ -53,6 +60,7 @@ private struct PhoneHome: View {
         .persistentSystemOverlays(phone.connected && !showControls ? .hidden : .automatic)
         .foregroundStyle(.white)
         .tint(Ink.mint)
+        .onChange(of: floatingLayout) { _, value in phone.changeLayout(value) }
         .onChange(of: phone.connected) {
             showControls = true
             showLens = false
@@ -79,7 +87,11 @@ private struct PhoneHome: View {
                 Button("暂不开启", role: .cancel) { phone.decline() }
                 Button("允许") { phone.toggle(sensor) }
             } message: { sensor in
-                Text("这次连接会把\(sensor == .mic ? "声音" : "相机画面")传给 Mac。你可以随时在下方关闭。")
+                if sensor == .mic && phone.micRoute == .usb {
+                    Text("iPhone 麦克风将通过 USB 直接送入 Mac。其他播放声音也可能传出。画中画期间会继续收音。")
+                } else {
+                    Text("这次连接会把\(sensor == .mic ? "声音" : "相机画面")传给 Mac。画中画期间会继续传输，可随时关闭。")
+                }
             }
     }
 
@@ -192,11 +204,18 @@ private struct PhoneHome: View {
                         Spacer()
                         if phone.hasDesktop && phone.camera {
                             quick("arrow.left.arrow.right", "交换主画面与小窗") { exchange() }
-                            quick(showInset ? "pip.exit" : "pip.enter", showInset ? "隐藏小窗" : "显示小窗") {
+                            quick(showInset ? "rectangle.inset.bottomright.filled" : "rectangle.dashed", showInset ? "隐藏小窗" : "显示小窗") {
                                 showInset.toggle()
                             }
                         }
                         if phone.hasDesktop || phone.camera {
+                            if StreamPicture.supported {
+                                quick(phone.pictureActive ? "pip.exit" : "pip.enter",
+                                      phone.pictureActive ? "退出画中画" : "开启画中画") {
+                                    phone.togglePicture(floatingLayout)
+                                }
+                                .disabled(phone.picturePreparing || phone.pending != nil)
+                            }
                             quick(fillScreen ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right",
                                   fillScreen ? "避开灵动岛" : "铺满可用屏幕") { fillScreen.toggle() }
                         }
@@ -283,7 +302,8 @@ private struct PhoneHome: View {
             channel("display", "副屏", phone.screenOn, Ink.mint) { phone.requestDisplay() }
             channel(phone.camera ? "video.fill" : "video.slash", "相机", phone.camera, Ink.ice) { phone.toggle(.camera) }
                 .disabled(phone.pending != nil)
-            channel(phone.mic ? "mic.fill" : "mic.slash", "麦克风", phone.mic, Ink.amber) { phone.toggle(.mic) }
+            channel(phone.mic ? "mic.fill" : "mic.slash", phone.micRoute == .usb ? "USB 收音" : "麦克风",
+                    phone.mic, Ink.amber) { phone.toggle(.mic) }
                 .disabled(phone.pending != nil)
                 .overlay(alignment: .bottom) {
                     if phone.mic { LevelBar(value: phone.level).frame(width: 38).padding(.bottom, 4) }

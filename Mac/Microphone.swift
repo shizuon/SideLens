@@ -70,6 +70,7 @@ final class MicrophoneOutput {
 
     static let name = "SideLens Mic 2ch"
     static let uid = "SideLensMic2ch_UID"
+    static let usbRouteID = "local.sidelens.iphone.usb"
     let destination: Device
     let samples = SoundBuffer()
     private let unit: AudioUnit
@@ -81,6 +82,20 @@ final class MicrophoneOutput {
                 if lhs.id == uid || rhs.id == uid { return rhs.id != uid }
                 return lhs.name.localizedStandardCompare(rhs.name) == .orderedAscending
             }
+    }
+
+    // Audio MIDI Setup exposes the iPhone as an input-only Apple USB device.
+    // Audio reaches that input on the phone. Never open it as a Mac output.
+    static func hasUSBPhoneInput() -> Bool {
+        allDevices().contains { id in
+            var transport: UInt32 = 0, alive: UInt32 = 0
+            return read(id, kAudioDevicePropertyTransportType, &transport)
+                && transport == kAudioDeviceTransportTypeUSB
+                && read(id, kAudioDevicePropertyDeviceIsAlive, &alive) && alive != 0
+                && string(id, kAudioObjectPropertyManufacturer)?.contains("Apple") == true
+                && string(id, kAudioDevicePropertyModelUID)?.contains("iPhone") == true
+                && channels(id, input: true) > 0 && channels(id, input: false) == 0
+        }
     }
 
     init(uid: String) throws {

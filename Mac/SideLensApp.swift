@@ -199,10 +199,12 @@ private struct MacHome: View {
             rule
             row(icon: "mic", color: Ink.amber, label: "麦克风", detail: micDetail, enabled: session.microphone,
                 action: { session.request(.mic, enable: $0) }) {
-                if session.microphone { MicrophoneActivity(meter: session.micMeter).frame(width: 48) }
+                if session.microphone && !session.usesUSBMicrophone {
+                    MicrophoneActivity(meter: session.micMeter).frame(width: 48)
+                }
                 outputMenu(.mic)
             }
-            if session.microphone {
+            if session.microphone && !session.usesUSBMicrophone {
                 HStack(spacing: 12) {
                     Text("增益").foregroundStyle(Ink.muted)
                     Slider(value: $session.gain, in: 0...2, step: 0.05).tint(Ink.amber)
@@ -232,10 +234,13 @@ private struct MacHome: View {
                     }
                     ForEach(session.cameras) { device in Text(device.name).tag(device.id) }
                 } else {
+                    Text(session.usbAudioAvailable ? "iPhone · USB 直连" : "iPhone · USB 直连（待启用）")
+                        .tag(MicrophoneOutput.usbRouteID)
+                        .disabled(!session.canUseUSBMicrophone && !session.usesUSBMicrophone)
                     if !session.microphones.contains(where: { $0.id == MicrophoneOutput.uid }) {
                         Text("SideLens Mic 2ch · 待载入").tag(MicrophoneOutput.uid)
                     }
-                    if session.micDestination == nil && current != MicrophoneOutput.uid {
+                    if session.micDestination == nil && current != MicrophoneOutput.uid && !session.usesUSBMicrophone {
                         Text("所选麦克风已离线").tag(current).disabled(true)
                     }
                     ForEach(session.microphones) { device in Text(device.name).tag(device.id) }
@@ -246,6 +251,8 @@ private struct MacHome: View {
             Button("刷新设备") { session.refreshDevices() }
             if isVideo {
                 Button("管理映伴相机…") { session.openCameraManager() }
+            } else {
+                Button("设置 iPhone USB 音频…") { session.openAudioSetup() }
             }
         } label: {
             HStack(spacing: 5) {
@@ -272,6 +279,10 @@ private struct MacHome: View {
 
     private var micDetail: String {
         if session.requested == .mic { return "等待 iPhone 确认" }
+        if session.usesUSBMicrophone {
+            if session.micLive { return "iPhone · USB 直连中" }
+            return session.canUseUSBMicrophone ? session.microphoneName : session.usbAudioHelp
+        }
         if session.micLive { return "\(session.microphoneName) · 已输出" }
         if session.microphone { return "手机收音中 · 尚未输出" }
         return session.micDestination == nil ? "\(session.microphoneName) · 未载入" : session.microphoneName
@@ -351,7 +362,8 @@ private struct MacHome: View {
             Text("如何使用映伴").font(.headline)
             Text("用数据线连接，或在两端选择 Wi-Fi 并输入手机配对码。使用期间让映伴留在 iPhone 前台。")
             Text("副屏可在系统设置里排列。轻点主画面显示控制栏。轻点小窗交换画面，拖动小窗可移到四角。隐藏小窗后两路仍会传输。")
-            Text("点「输出」选择接收手机画面或声音的设备，在会议软件或 OBS 里选同名输入。列表只显示有对应写入通道的虚拟设备。")
+            Text("点「输出」选择设备。在会议软件或 OBS 中选择对应的输入。")
+            Text("USB 直连收音需先在「音频 MIDI 设置」启用 iPhone，再连接映伴。手机播放的其他声音也可能传给 Mac。启用或停用后请核对默认输入。")
             Divider()
             Label(session.cameraName, systemImage: session.cameraDestination != nil ? "checkmark.circle.fill" : "exclamationmark.circle")
             if session.cameraID == CameraSink.obsUID {
@@ -359,7 +371,7 @@ private struct MacHome: View {
             } else if session.cameraID == SideLensCamera.uid && session.cameraDestination == nil {
                 Button("启用映伴相机…") { session.openCameraManager() }
             }
-            Label(session.microphoneName, systemImage: session.micDestination != nil ? "checkmark.circle.fill" : "exclamationmark.circle")
+            Label(session.microphoneName, systemImage: (session.usesUSBMicrophone ? session.canUseUSBMicrophone : session.micDestination != nil) ? "checkmark.circle.fill" : "exclamationmark.circle")
             if session.microphoneID == MicrophoneOutput.uid && session.micDestination == nil {
                 Text("安装专用麦克风驱动，待下次重启 Mac 后刷新设备，或选择其他虚拟音频设备。").foregroundStyle(Ink.amber)
             }
@@ -405,7 +417,11 @@ private struct PlaybackActivity: View {
     @ObservedObject var meter: PlaybackMeter
     var body: some View {
         if let stats = meter.latest {
-            Text(String(format: "手机实收 %.1f · 显示 %.1f fps", stats.received, stats.displayed))
+            if let submitted = stats.pipFrames {
+                Text(String(format: "手机实收 %.1f · 画中画提交 %.1f fps", stats.received, Double(submitted) / stats.elapsed))
+            } else {
+                Text(String(format: "手机实收 %.1f · 显示 %.1f fps", stats.received, stats.displayed))
+            }
             Text(String(format: "收帧间隔 P95 %.1f ms · 超过 50 ms 共 %d 次", stats.p95, stats.stalls))
         }
     }

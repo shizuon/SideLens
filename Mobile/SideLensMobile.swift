@@ -28,6 +28,7 @@ private struct PhoneHome: View {
     @Environment(\.displayScale) private var scale
     @State private var showControls = true
     @State private var showLens = false
+    @State private var showPairings = false
     @State private var hide: Task<Void, Never>?
     @State private var showInset = true
     @State private var cameraPrimary = false
@@ -60,6 +61,11 @@ private struct PhoneHome: View {
         .persistentSystemOverlays(phone.connected && !showControls ? .hidden : .automatic)
         .foregroundStyle(.white)
         .tint(Ink.mint)
+        .sheet(isPresented: $showPairings, onDismiss: scheduleHide) {
+            PairedMacs(phone: phone)
+                .preferredColorScheme(.dark)
+                .presentationDetents([.medium, .large])
+        }
         .onChange(of: floatingLayout) { _, value in phone.changeLayout(value) }
         .onChange(of: phone.connected) {
             showControls = true
@@ -101,6 +107,10 @@ private struct PhoneHome: View {
             HStack {
                 Identity(size: wide ? 30 : 36)
                 Spacer()
+                if !phone.pairings.devices.isEmpty {
+                    Button("已配对的 Mac") { showPairings = true }
+                        .font(.system(size: 13, weight: .medium))
+                }
                 ConnectionBadge(label: phone.waiting ? "等待 Mac" : "准备中", active: phone.waiting)
             }
             Spacer(minLength: 0)
@@ -125,7 +135,7 @@ private struct PhoneHome: View {
                             Text(String(code.prefix(4)) + " " + String(code.suffix(4)))
                                 .font(.system(size: 33, weight: .medium, design: .monospaced))
                                 .foregroundStyle(Ink.mint).privacySensitive()
-                            Text("请连接同一局域网").font(.footnote).foregroundStyle(Ink.muted)
+                            Text(phone.pairings.devices.isEmpty ? "请连接同一局域网" : "已配对的 Mac 可直接连接").font(.footnote).foregroundStyle(Ink.muted)
                         }
                     }
                 }
@@ -195,12 +205,20 @@ private struct PhoneHome: View {
             if showControls || showLens || !phone.error.isEmpty {
                 VStack(spacing: 10) {
                     HStack(spacing: 12) {
-                        HStack(spacing: 8) {
-                            Circle().fill(Ink.mint).frame(width: 7, height: 7)
-                            Text(phone.transport.rawValue + (phone.title.isEmpty ? "" : " · " + phone.title))
-                                .font(.system(size: 13, weight: .medium)).lineLimit(1).minimumScaleFactor(0.75)
+                        Button {
+                            hide?.cancel()
+                            showPairings = true
+                        } label: {
+                            HStack(spacing: 7) {
+                                Image(systemName: phone.directAccess ? "checkmark.shield.fill" : "lock.fill")
+                                    .foregroundStyle(Ink.mint)
+                                Text(phone.transport.rawValue + (phone.title.isEmpty ? "" : " · " + phone.title))
+                                    .lineLimit(1).minimumScaleFactor(0.75)
+                            }
+                            .font(.system(size: 13, weight: .medium))
+                            .padding(.horizontal, 12).frame(height: 40).background(.ultraThinMaterial, in: Capsule())
                         }
-                        .padding(.horizontal, 14).frame(height: 40).background(.ultraThinMaterial, in: Capsule())
+                        .buttonStyle(.plain).accessibilityLabel("已配对的 Mac")
                         Spacer()
                         if phone.hasDesktop && phone.camera {
                             quick("arrow.left.arrow.right", "交换主画面与小窗") { exchange() }
@@ -336,22 +354,23 @@ private struct PhoneHome: View {
     }
 
     private var lens: some View {
-        VStack(spacing: 10) {
+        let settings = Binding(get: { phone.lens }, set: phone.setLens)
+        return VStack(spacing: 10) {
             HStack {
                 Text("镜头").font(.headline)
                 Spacer()
-                Button(phone.locked ? "解除锁定" : "锁定对焦和曝光") { phone.locked.toggle() }
+                Button(phone.lens.locked ? "解除锁定" : "锁定对焦和曝光") { settings.locked.wrappedValue.toggle() }
                 Button("复位") { phone.resetLens() }.padding(.leading, 9)
             }.font(.system(size: 14))
             HStack {
                 Image(systemName: "plus.magnifyingglass").frame(width: 22)
-                Slider(value: $phone.zoom, in: 1...3, step: 0.1).accessibilityLabel("缩放")
-                Text("\(phone.zoom, specifier: "%.1f")×").frame(width: 48)
+                Slider(value: settings.zoom, in: 1...3, step: 0.1).accessibilityLabel("缩放")
+                Text("\(phone.lens.zoom, specifier: "%.1f")×").frame(width: 48)
             }
             HStack {
                 Image(systemName: "sun.max").frame(width: 22)
-                Slider(value: $phone.exposure, in: -2...2, step: 0.1).accessibilityLabel("曝光补偿")
-                Text("\(phone.exposure, specifier: "%+.1f")").frame(width: 48)
+                Slider(value: settings.exposure, in: -2...2, step: 0.1).accessibilityLabel("曝光补偿")
+                Text("\(phone.lens.exposure, specifier: "%+.1f")").frame(width: 48)
             }
         }
         .monospacedDigit().font(.system(size: 13)).padding(16).frame(maxWidth: 360)
@@ -361,11 +380,58 @@ private struct PhoneHome: View {
     private func scheduleHide() {
         hide?.cancel()
         guard phone.hasDesktop || phone.camera else { showControls = true; return }
-        guard showControls, !showLens else { return }
+        guard showControls, !showLens, !showPairings else { return }
         hide = Task {
             try? await Task.sleep(for: .seconds(4))
             guard !Task.isCancelled, phone.error.isEmpty else { return }
             withAnimation(.easeOut(duration: 0.2)) { showControls = false }
+        }
+    }
+}
+
+private struct PairedMacs: View {
+    @ObservedObject var phone: PhoneSession
+    @Environment(\.dismiss) private var dismiss
+    @State private var removing: Pairing?
+
+    var body: some View {
+        NavigationStack {
+            List {
+                if !phone.error.isEmpty {
+                    Text(phone.error).foregroundStyle(Ink.amber)
+                }
+                ForEach(phone.pairings.devices) { mac in
+                    Section {
+                        HStack {
+                            Label(mac.name, systemImage: "desktopcomputer")
+                            Spacer()
+                            if phone.currentMac == mac.id {
+                                Text("已连接").font(.caption).foregroundStyle(Ink.mint)
+                            }
+                        }
+                        Toggle("允许直接开启相机和麦克风", isOn: Binding(
+                            get: { mac.directAccess },
+                            set: { phone.setDirectAccess($0, for: mac.id) }
+                        ))
+                        Button("忘记这台 Mac", role: .destructive) { removing = mac }
+                    } footer: {
+                        Text("这台 Mac 可免输配对码。开启后，连接期间它可以直接打开相机和麦克风，包括画中画期间。关闭后，下次开启需要在手机上确认。")
+                    }
+                }
+            }
+            .navigationTitle("已配对的 Mac")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar { Button("完成") { dismiss() } }
+            .confirmationDialog("忘记这台 Mac？", isPresented: Binding(
+                get: { removing != nil }, set: { if !$0 { removing = nil } }
+            ), titleVisibility: .visible, presenting: removing) { mac in
+                Button("忘记配对", role: .destructive) {
+                    phone.forget(mac.id)
+                    if phone.pairings.devices.isEmpty { dismiss() }
+                }
+            } message: { mac in
+                Text("将移除对“\(mac.name)”的授权并断开它的连接，下次使用 Wi-Fi 需要重新配对。")
+            }
         }
     }
 }

@@ -24,9 +24,10 @@ final class PhoneSession: ObservableObject {
     @Published private(set) var pending: Sensor?
     @Published var confirm: Sensor?
     @Published var error = ""
-    @Published var zoom: CGFloat = 1 { didSet { applyLens() } }
-    @Published var locked = false { didSet { applyLens() } }
-    @Published var exposure: Float = 0 { didSet { applyLens() } }
+    @Published private(set) var lens = LensSettings()
+    @Published private(set) var pairings = Pairings()
+    @Published private(set) var currentMac: UUID?
+    var directAccess: Bool { currentMac.flatMap(pairings.device)?.directAccess == true }
     let monitor = VideoSurface()
     let preview = VideoSurface()
     private let cameraSession = PhoneCapture()
@@ -38,7 +39,7 @@ final class PhoneSession: ObservableObject {
     private var size: Panel?
     private var rotation: Task<Void, Never>?
     private var foreground = false
-    private var isPairing = false
+    private var challenge: UUID?
     private var reporting: Task<Void, Never>?
     private var stats = PlaybackStats()
     private var capabilities: DisplayCapabilities {
@@ -62,7 +63,11 @@ final class PhoneSession: ObservableObject {
             if !hasDesktop { hasDesktop = true; updatePicture() }
             if picture.desktopFrame(frame) && pictureActive { stats.submitted += 1 }
         }
-        preview.onFrame = { [weak self] frame in self?.picture.cameraFrame(frame) }
+        preview.onFrame = { [weak self] frame in
+            guard let self else { return }
+            if picture.needsCameraPreview { updatePicture() }
+            picture.cameraFrame(frame)
+        }
         monitor.onError = { [weak self] message in self?.error = message }
         picture.onStart = { [weak self] in
             guard let self else { return }
@@ -89,14 +94,14 @@ final class PhoneSession: ObservableObject {
             DispatchQueue.main.async {
                 guard let self, self.connected else { return }
                 self.pending = nil
-                let changedLens = self.front != front
+                let changedLens = camera && (!self.camera || self.front != front)
                 self.camera = camera
                 self.mic = mic
                 self.usbAudio = usb
                 self.front = front
                 if !camera { self.preview.flush() }
                 if !mic { self.level = 0 }
-                if changedLens || !camera { self.resetLens() }
+                if changedLens { self.resetLens() }
                 self.updatePicture()
                 self.report()
             }
@@ -108,7 +113,18 @@ final class PhoneSession: ObservableObject {
             }
         }
         cameraSession.onLevel = { [weak self] value in
-            DispatchQueue.main.async { if self?.mic == true { self?.level = value } }
+            DispatchQueue.main.async {
+                guard let self, self.mic else { return }
+                self.level = value
+                if self.usbAudio { self.activeLink?.send(.microphoneLevel(value)) }
+            }
+        }
+        cameraSession.onLens = { [weak self] requested, applied in
+            DispatchQueue.main.async {
+                guard let self, self.camera, requested == self.lens else { return }
+                self.lens = applied
+                self.activeLink?.send(.lens(applied))
+            }
         }
         cameraSession.onError = { [weak self] message in
             DispatchQueue.main.async {
@@ -157,7 +173,7 @@ final class PhoneSession: ObservableObject {
                     return
                 }
                 self.picture.start(desktop: self.monitor, preview: self.preview, layout: self.layout,
-                                   front: self.front, microphone: self.mic)
+                                   front: self.front, microphone: self.mic, allowCapture: self.directAccess)
                 if self.camera && !self.cameraSession.supportsMultitaskingCamera {
                     self.error = "这台 iPhone 暂不支持画中画相机，切到其他应用时相机可能暂停"
                 }
@@ -200,12 +216,15 @@ final class PhoneSession: ObservableObject {
         error = ""
         code = transport == .wifi ? String(Int.random(in: 10_000_000...99_999_999)) : ""
         do {
-            let params = transport.parameters(code: code)
+            pairings = try Pairings.load()
+            let params = transport.parameters(code: code, pairings: pairings.devices)
             let port = transport == .usb ? NWEndpoint.Port(rawValue: Transport.usbPort)! : .any
             let server = try NWListener(using: params, on: port)
             listener = server
             if transport == .wifi {
-                server.service = NWListener.Service(name: "映伴 · " + UIDevice.current.model, type: Transport.service)
+                let record = NWTXTRecord(["phone": pairings.identity.uuidString])
+                server.service = NWListener.Service(name: "映伴 · " + UIDevice.current.model,
+                                                    type: Transport.service, txtRecord: record)
             }
             server.stateUpdateHandler = { [weak self, weak server] state in
                 DispatchQueue.main.async {
@@ -236,15 +255,12 @@ final class PhoneSession: ObservableObject {
     private func accept(_ connection: NWConnection) {
         let link = Link(connection)
         activeLink = link
-        isPairing = true
         link.onReady = { [weak self, weak link] in
-            guard let self, let link, let size else { link?.close("请等待屏幕就绪后重试"); return }
+            guard let self, let link else { return }
             stopListener()
-            isPairing = false
-            connected = true
-            error = ""
-            UIApplication.shared.isIdleTimerDisabled = true
-            link.send(.hello(version: 2, panel: size, capabilities: capabilities))
+            let nonce = UUID()
+            challenge = nonce
+            link.send(.challenge(phone: pairings.identity, nonce: nonce))
         }
         link.onVideo = { [weak self] data in
             guard let self, screenOn else { return }
@@ -254,7 +270,7 @@ final class PhoneSession: ObservableObject {
         link.onMessage = { [weak self] in self?.handle($0) }
         link.onClose = { [weak self] reason in
             guard let self else { return }
-            let pairing = isPairing
+            let pairing = !connected && challenge == nil && transport == .wifi
             reset()
             if foreground {
                 listen()
@@ -264,9 +280,49 @@ final class PhoneSession: ObservableObject {
         link.start()
     }
 
+    private func identify(_ event: Message) {
+        guard let link = activeLink, let nonce = challenge, let size,
+              case .identify(let id, let name, let proof) = event else {
+            activeLink?.close("请更新两端的映伴后重试")
+            return
+        }
+        do {
+            let peer = try pairings.authenticate(id: id, name: name, proof: proof, nonce: nonce)
+            let first = pairings.device(id) == nil
+            if first { try pairings.remember(peer) }
+            challenge = nil
+            currentMac = id
+            connected = true
+            error = ""
+            UIApplication.shared.isIdleTimerDisabled = true
+            link.send(.hello(version: 3, panel: size, capabilities: capabilities,
+                             key: first ? peer.key : nil, directAccess: peer.directAccess))
+        } catch {
+            link.close(error.localizedDescription)
+        }
+    }
+
+    func setDirectAccess(_ allowed: Bool, for id: UUID) {
+        guard var peer = pairings.device(id) else { return }
+        peer.directAccess = allowed
+        do {
+            try pairings.remember(peer)
+            if id == currentMac { activeLink?.send(.directAccess(allowed)) }
+        } catch { self.error = error.localizedDescription }
+    }
+
+    func forget(_ id: UUID) {
+        do {
+            try pairings.forget(id)
+            if id == currentMac { disconnect() }
+            else if !connected { listen() }
+        } catch { self.error = error.localizedDescription }
+    }
+
     private func reset() {
         activeLink = nil
-        isPairing = false
+        challenge = nil
+        currentMac = nil
         connected = false
         confirm = nil
         pending = nil
@@ -280,7 +336,7 @@ final class PhoneSession: ObservableObject {
         micRoute = .stream
         level = 0
         rotation?.cancel()
-        resetLens()
+        lens = LensSettings()
         preview.flush()
         clearDesktop()
         UIApplication.shared.isIdleTimerDisabled = false
@@ -311,6 +367,7 @@ final class PhoneSession: ObservableObject {
     }
 
     private func handle(_ event: Message) {
+        guard connected else { identify(event); return }
         switch event {
         case .display(let enabled, let name):
             if enabled { screenOn = true; title = name; startReporting() }
@@ -318,9 +375,14 @@ final class PhoneSession: ObservableObject {
         case .requestSensor(let sensor, let enabled):
             guard pending == nil && confirm == nil else { activeLink?.send(.notice("请先处理手机上的请求")); return }
             if isOn(sensor) == enabled { report() }
-            else if enabled && !foreground { activeLink?.send(.notice("请先回到 iPhone 上的映伴，再开启" + sensor.rawValue)) }
-            else if enabled { confirm = sensor }
-            else { toggle(sensor) }
+            else if !enabled { toggle(sensor) }
+            else if !canStart(sensor) { activeLink?.send(.notice("请先回到 iPhone 上的映伴，再开启" + sensor.rawValue)) }
+            else if directAccess { toggle(sensor) }
+            else { confirm = sensor }
+        case .lens(let next) where next.valid:
+            if camera { setLens(next) }
+        case .microphoneGain(let gain) where transport == .usb && Sound.gainRange.contains(gain):
+            cameraSession.setUSBGain(gain)
         case .microphoneRoute(let next) where transport == .usb:
             if micRoute != next {
                 if confirm == .mic { decline() }
@@ -342,6 +404,13 @@ final class PhoneSession: ObservableObject {
     func requestDisplay() { activeLink?.send(.requestDisplay(!screenOn)) }
     func decline() { confirm = nil; report() }
 
+    private func canStart(_ sensor: Sensor) -> Bool {
+        if foreground { return true }
+        return directAccess && pictureActive && picture.supportsCapture &&
+            (sensor == .mic || cameraSession.supportsMultitaskingCamera) &&
+            AVCaptureDevice.authorizationStatus(for: sensor == .camera ? .video : .audio) == .authorized
+    }
+
     func toggle(_ sensor: Sensor) {
         guard let link = activeLink, connected, pending == nil else { return }
         confirm = nil
@@ -362,7 +431,7 @@ final class PhoneSession: ObservableObject {
         Task { [weak self, weak link] in
             let allowed = await AVCaptureDevice.requestAccess(for: sensor == .camera ? .video : .audio)
             guard let self, let link, self.activeLink === link, self.connected else { return }
-            if !foreground || (sensor == .mic && route != micRoute) {
+            if !canStart(sensor) || (sensor == .mic && route != micRoute) {
                 pending = nil
                 report()
             } else if allowed {
@@ -378,14 +447,12 @@ final class PhoneSession: ObservableObject {
 
     func flip() { if camera { cameraSession.flip() } }
 
-    func resetLens() {
-        zoom = 1
-        exposure = 0
-        locked = false
-    }
+    func resetLens() { setLens(LensSettings()) }
 
-    private func applyLens() {
-        if camera { cameraSession.adjust(zoom: zoom, locked: locked, exposure: exposure) }
+    func setLens(_ next: LensSettings) {
+        guard camera else { return }
+        lens = next
+        cameraSession.adjust(next)
     }
 }
 

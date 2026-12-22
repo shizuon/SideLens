@@ -124,14 +124,18 @@ final class StreamPicture: NSObject, @MainActor AVPictureInPictureControllerDele
     var onStop: (Bool, String?) -> Void = { _, _ in }
     var onHomeUnavailable: () -> Void = {}
 
-    func start(desktop: VideoSurface, preview: VideoSurface, layout: FloatingLayout, front: Bool, microphone: Bool) {
+    var supportsCapture: Bool { call != nil }
+    var needsCameraPreview: Bool { call?.camera.isHidden == true && call?.layout.showInset == true }
+
+    func start(desktop: VideoSurface, preview: VideoSurface, layout: FloatingLayout, front: Bool,
+               microphone: Bool, allowCapture: Bool) {
         let cameraMain = preview.image != nil && (desktop.image == nil || layout.cameraPrimary)
         guard Self.supported, let anchor = (cameraMain ? preview : desktop).pictureSource, anchor.window != nil else {
             onStop(false, "请等画面稳定后再开启画中画")
             return
         }
         let source: AVPictureInPictureController.ContentSource
-        if preview.image != nil || microphone {
+        if preview.image != nil || microphone || allowCapture {
             let content = CallPicture(layout: layout)
             if let image = desktop.image { content.desktop.show(image) }
             if let image = preview.image { content.camera.show(image) }

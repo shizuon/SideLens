@@ -74,8 +74,8 @@ enum LANTransport {
     #if os(macOS)
     // A charging iPhone can advertise on both Wi-Fi and a USB NCM Ethernet
     // adapter. Constrain discovery and the connection, including re-resolution.
-    static func wifiParameters(code: String? = nil) -> NWParameters {
-        let parameters = code.map { Transport.wifi.parameters(code: $0) } ?? NWParameters.tcp
+    static func wifiParameters(code: String? = nil, pairings: [Pairing] = []) -> NWParameters {
+        let parameters = code.map { Transport.wifi.parameters(code: $0, pairings: pairings) } ?? NWParameters.tcp
         configure(parameters)
         parameters.requiredInterfaceType = .wifi
         return parameters

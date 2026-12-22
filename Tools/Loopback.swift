@@ -60,7 +60,7 @@ final class DuplexTest {
                 self.phone = link
                 link.onClose = { [weak self] why in if !why.isEmpty { self?.error = Feedback(why) } }
                 link.onVideo = { [weak self] in self?.phoneView.show($0) }
-                link.onReady = { [weak link] in link?.send(.hello(version: 2, panel: Panel(width: 2796, height: 1290), capabilities: DisplayCapabilities(refresh: 120, hevc: true))) }
+                link.onReady = { [weak link] in link?.send(.hello(version: 3, panel: Panel(width: 2796, height: 1290), capabilities: DisplayCapabilities(refresh: 120, hevc: true), key: nil, directAccess: false)) }
                 link.start()
             }
         }
@@ -75,7 +75,7 @@ final class DuplexTest {
                     let link = Link(client)
                     self.mac = link
                     link.onMessage = { [weak self] message in
-                        if case .hello(2, let panel, _) = message, panel.valid { self?.wireReady = true }
+                        if case .hello(3, let panel, _, _, _) = message, panel.valid { self?.wireReady = true }
                     }
                     link.onVideo = { [weak self] in self?.macView.show($0) }
                     link.onAudio = { [weak self] samples in

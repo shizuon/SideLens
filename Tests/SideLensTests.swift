@@ -4,6 +4,47 @@ import Network
 @testable import SideLens
 
 final class SideLensTests: XCTestCase {
+    func testDirectAccessStaysWithThePairedMac() throws {
+        let phone = UUID(), nonce = UUID()
+        let first = Pairing(id: UUID(), phone: phone, name: "Mac", key: Pairing.newKey(), directAccess: true)
+        let second = Pairing(id: UUID(), phone: phone, name: "Mac", key: Pairing.newKey())
+        let saved = Pairings(identity: phone, devices: [first, second])
+        for device in [first, second] {
+            let result = try saved.authenticate(id: device.id, name: "Mac", proof: device.proof(for: nonce), nonce: nonce)
+            XCTAssertEqual(result.directAccess, device.directAccess)
+        }
+        XCTAssertThrowsError(try saved.authenticate(id: first.id, name: "Mac", proof: second.proof(for: nonce), nonce: nonce))
+        XCTAssertThrowsError(try saved.authenticate(id: first.id, name: "Mac", proof: first.proof(for: UUID()), nonce: nonce))
+        XCTAssertThrowsError(try saved.authenticate(id: first.id, name: "Mac", proof: nil, nonce: nonce))
+        let forgotten = Pairings(identity: phone, devices: [second])
+        let fresh = try forgotten.authenticate(id: first.id, name: "Mac", proof: first.proof(for: nonce), nonce: nonce)
+        XCTAssertFalse(fresh.directAccess)
+        XCTAssertFalse(fresh.accepts(first.proof(for: nonce), for: nonce))
+    }
+
+    func testLensAndGainControls() throws {
+        let lens = LensSettings(zoom: 3, exposure: -2, locked: true)
+        let data = try JSONEncoder().encode(Message.lens(lens))
+        guard case .lens(let settings) = try JSONDecoder().decode(Message.self, from: data) else {
+            return XCTFail("Missing lens state")
+        }
+        XCTAssertEqual(settings, lens)
+        XCTAssertTrue(settings.valid)
+        XCTAssertFalse(LensSettings(zoom: 3.1).valid)
+        XCTAssertFalse(LensSettings(exposure: -2.1).valid)
+        let pcm = [Int16](repeating: 8192, count: 960).withUnsafeBytes { Data($0) }
+        for gain: Float in [0, 0.5, 1, 2, 4] {
+            XCTAssertTrue(Sound.gainRange.contains(gain))
+            let samples = SoundBuffer()
+            samples.append(pcm, gain: gain)
+            var frame = [Float](repeating: -1, count: 2)
+            samples.render(&frame, frames: 1)
+            XCTAssertEqual(frame, [gain / 4, gain / 4])
+        }
+        XCTAssertFalse(Sound.gainRange.contains(-1))
+        XCTAssertFalse(Sound.gainRange.contains(4.1))
+    }
+
     func testVoiceRouteAndPictureReport() throws {
         let encoder = JSONEncoder()
         let decoder = JSONDecoder()
@@ -122,6 +163,45 @@ final class SideLensTests: XCTestCase {
         frames.release()
         frames.release()
         XCTAssertTrue(frames.reserve())
+    }
+
+    @MainActor
+    func testSavedMacsAndFreshCodeShareOneWirelessListener() async throws {
+        let phone = UUID()
+        let devices = (1...2).map { Pairing(id: UUID(), phone: phone, name: "Mac \($0)", key: Pairing.newKey()) }
+        let code = "53748162"
+        let parameters = Transport.wifi.parameters(code: code, pairings: devices)
+        parameters.requiredInterfaceType = .loopback
+        let server = try NWListener(using: parameters, on: .any)
+        let ready = expectation(description: "Waiting for pairing")
+        var peers: [Link] = []
+        defer {
+            server.cancel()
+            for peer in peers { peer.close() }
+        }
+        server.newConnectionHandler = { connection in
+            DispatchQueue.main.async {
+                let peer = Link(connection)
+                peers.append(peer)
+                peer.onReady = { [weak peer] in peer?.send(.challenge(phone: phone, nonce: UUID())) }
+                peer.start()
+            }
+        }
+        server.stateUpdateHandler = { if case .ready = $0 { ready.fulfill() } }
+        server.start(queue: .main)
+        await fulfillment(of: [ready], timeout: 4)
+        let port = try XCTUnwrap(server.port)
+        let clients = devices.map { Transport.wifi.parameters(code: "", pairings: [$0]) }
+        for options in clients + [Transport.wifi.parameters(code: code)] {
+            let paired = expectation(description: "Admitted client")
+            let client = Link(NWConnection(host: .ipv4(.loopback), port: port, using: options))
+            client.onMessage = { message in
+                if case .challenge(let id, _) = message, id == phone { paired.fulfill() }
+            }
+            client.start()
+            await fulfillment(of: [paired], timeout: 4)
+            client.close()
+        }
     }
 
     func testWrongPairingCodeNeverStartsMedia() async throws {

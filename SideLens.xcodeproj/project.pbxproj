@@ -30,6 +30,7 @@
 		4405C7C0CF339DE0626D735F /* CameraDevice.swift in Sources */ = {isa = PBXBuildFile; fileRef = 24D1BECCC6A7BD198F160783 /* CameraDevice.swift */; };
 		4647E5936B4621DC4FA38A14 /* CameraStream.swift in Sources */ = {isa = PBXBuildFile; fileRef = 32868CFF8D4154562F9F66FA /* CameraStream.swift */; };
 		4F37C2D5B18ABA6032A72EF0 /* Link.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB37B0CEF63869BC92239142 /* Link.swift */; };
+		520695772E2EFC52F995FC93 /* Pairing.swift in Sources */ = {isa = PBXBuildFile; fileRef = 435CF1B87DD794D20ADF4603 /* Pairing.swift */; };
 		56C351CDA0DF83F8317D3178 /* VideoSurface.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6284DCEF13E0ABE6DFB18864 /* VideoSurface.swift */; };
 		56FAE72D8C1954DC25003A51 /* Capture.swift in Sources */ = {isa = PBXBuildFile; fileRef = 536C8C64A2EFA9D230723EEA /* Capture.swift */; };
 		57B12B7A318B37ED42D06FE0 /* CameraSink.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2F787D57252D12DC381F9939 /* CameraSink.swift */; };
@@ -49,6 +50,7 @@
 		967AD7BCFF84545316420BB7 /* Controller.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8BABC456CA5C755B1A25909F /* Controller.swift */; };
 		A149681C1AFEE352FAE8345C /* PCMConverter.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9B01E5E8A8E667B803236934 /* PCMConverter.swift */; };
 		A8DC8FBB9E12DF8A72A19014 /* USB.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5FC10AC740FB86F63AA420E4 /* USB.swift */; };
+		B442CD2563577F23AFEA8E28 /* Pairing.swift in Sources */ = {isa = PBXBuildFile; fileRef = 435CF1B87DD794D20ADF4603 /* Pairing.swift */; };
 		BDEA9382706FBC43A14A64AD /* SideLensApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 91ED78E5A647578913FA235D /* SideLensApp.swift */; };
 		CA608ABFBCD521E1864E141E /* SideLensAWDL in Embed Dependencies */ = {isa = PBXBuildFile; fileRef = 391EC3D0B6D476FA66502EFA /* SideLensAWDL */; settings = {ATTRIBUTES = (CodeSignOnCopy, RemoveHeadersOnCopy, ); }; };
 		D1D91B562F4912BF4095B272 /* LANTransport.swift in Sources */ = {isa = PBXBuildFile; fileRef = C19DA9AAE579F7950DD30310 /* LANTransport.swift */; };
@@ -148,6 +150,7 @@
 		391EC3D0B6D476FA66502EFA /* SideLensAWDL */ = {isa = PBXFileReference; includeInIndex = 0; path = SideLensAWDL; sourceTree = BUILT_PRODUCTS_DIR; };
 		39F82CDF5529D1929EE1E97E /* CameraApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CameraApp.swift; sourceTree = "<group>"; };
 		3F5A641FAED041CBF965981B /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
+		435CF1B87DD794D20ADF4603 /* Pairing.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Pairing.swift; sourceTree = "<group>"; };
 		501A9B71FF37B31D15C9323E /* SideLensTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SideLensTests.swift; sourceTree = "<group>"; };
 		536C8C64A2EFA9D230723EEA /* Capture.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Capture.swift; sourceTree = "<group>"; };
 		5AA6986272BA3BCB13A3A230 /* WirelessSmoothModeTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WirelessSmoothModeTests.swift; sourceTree = "<group>"; };
@@ -241,6 +244,7 @@
 				E2E72E8A594606FA5E6EB63B /* Design.swift */,
 				C19DA9AAE579F7950DD30310 /* LANTransport.swift */,
 				CB37B0CEF63869BC92239142 /* Link.swift */,
+				435CF1B87DD794D20ADF4603 /* Pairing.swift */,
 				179BB00338CD1397FCCDF060 /* PanelRateHold.swift */,
 				9B01E5E8A8E667B803236934 /* PCMConverter.swift */,
 				95B85FE1EBBBD6BF9BD12B01 /* Sound.swift */,
@@ -593,6 +597,7 @@
 				19794744954AF2FD5492B6B3 /* MacSession.swift in Sources */,
 				6F20526109484EBE912EAB74 /* Microphone.swift in Sources */,
 				6C85AFD13FC12458AE2D9044 /* PCMConverter.swift in Sources */,
+				520695772E2EFC52F995FC93 /* Pairing.swift in Sources */,
 				0F75D8421F07378E2DDF5ED5 /* PanelRateHold.swift in Sources */,
 				F648CE401DDD062D3003A1AB /* Service.swift in Sources */,
 				BDEA9382706FBC43A14A64AD /* SideLensApp.swift in Sources */,
@@ -622,6 +627,7 @@
 				D1D91B562F4912BF4095B272 /* LANTransport.swift in Sources */,
 				4F37C2D5B18ABA6032A72EF0 /* Link.swift in Sources */,
 				A149681C1AFEE352FAE8345C /* PCMConverter.swift in Sources */,
+				B442CD2563577F23AFEA8E28 /* Pairing.swift in Sources */,
 				EBC23AF98FAE6CB5BDFE6755 /* PanelRateHold.swift in Sources */,
 				718B0282F64949A16DCDCCF0 /* PhoneSession.swift in Sources */,
 				F73D4D53EB7A18E09956F81E /* PictureInPicture.swift in Sources */,
@@ -787,7 +793,7 @@
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CODE_SIGN_IDENTITY = "iPhone Developer";
-				CURRENT_PROJECT_VERSION = 9;
+				CURRENT_PROJECT_VERSION = 11;
 				ENABLE_HARDENED_RUNTIME = NO;
 				INFOPLIST_FILE = Mobile/Info.plist;
 				LD_RUNPATH_SEARCH_PATHS = (
@@ -805,7 +811,7 @@
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				COMBINE_HIDPI_IMAGES = YES;
-				CURRENT_PROJECT_VERSION = 9;
+				CURRENT_PROJECT_VERSION = 12;
 				INFOPLIST_FILE = Mac/Info.plist;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
@@ -1023,7 +1029,7 @@
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CODE_SIGN_IDENTITY = "iPhone Developer";
-				CURRENT_PROJECT_VERSION = 9;
+				CURRENT_PROJECT_VERSION = 11;
 				ENABLE_HARDENED_RUNTIME = NO;
 				INFOPLIST_FILE = Mobile/Info.plist;
 				LD_RUNPATH_SEARCH_PATHS = (
@@ -1042,7 +1048,7 @@
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CODE_SIGN_INJECT_BASE_ENTITLEMENTS = NO;
 				COMBINE_HIDPI_IMAGES = YES;
-				CURRENT_PROJECT_VERSION = 9;
+				CURRENT_PROJECT_VERSION = 12;
 				INFOPLIST_FILE = Mac/Info.plist;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",

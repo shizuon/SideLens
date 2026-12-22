@@ -19,20 +19,24 @@ enum Transport: String, CaseIterable, Identifiable {
         }
     }
 
-    // USB arrives via usbmuxd on loopback. Wi-Fi always uses a fresh pairing code.
-    func parameters(code: String) -> NWParameters {
+    // The phone offers a one-time code alongside each saved Wi-Fi credential.
+    func parameters(code: String, pairings: [Pairing] = []) -> NWParameters {
         let tcp = NWProtocolTCP.Options()
         tcp.noDelay = true
         tcp.connectionTimeout = 6
         let tls: NWProtocolTLS.Options?
         if self == .wifi {
             let options = NWProtocolTLS.Options()
-            let context = Data("SideLens Wi-Fi v1".utf8)
-            let key = HMAC<SHA256>.authenticationCode(for: context, using: SymmetricKey(data: Data(code.utf8)))
-            let secret = key.withUnsafeBytes { DispatchData(bytes: $0) }
-            let identity = context.withUnsafeBytes { DispatchData(bytes: $0) }
             let security = options.securityProtocolOptions
-            sec_protocol_options_add_pre_shared_key(security, secret as __DispatchData, identity as __DispatchData)
+            func addKey(_ bytes: Data, label: String) {
+                let context = Data(label.utf8)
+                let key = HMAC<SHA256>.authenticationCode(for: context, using: SymmetricKey(data: bytes))
+                let secret = key.withUnsafeBytes { DispatchData(bytes: $0) }
+                let identity = context.withUnsafeBytes { DispatchData(bytes: $0) }
+                sec_protocol_options_add_pre_shared_key(security, secret as __DispatchData, identity as __DispatchData)
+            }
+            if !code.isEmpty { addKey(Data(code.utf8), label: "SideLens Wi-Fi v1") }
+            for pair in pairings { addKey(pair.key, label: "SideLens Wi-Fi v2 " + pair.id.uuidString) }
             sec_protocol_options_append_tls_ciphersuite(security,
                 tls_ciphersuite_t(rawValue: UInt16(TLS_PSK_WITH_AES_128_GCM_SHA256))!)
             tls = options
@@ -78,8 +82,22 @@ struct PlaybackReport: Codable {
     var pipFrames: Int? = nil
 }
 
+struct LensSettings: Codable, Equatable {
+    var zoom: Float = 1
+    var exposure: Float = 0
+    var locked = false
+
+    var valid: Bool { (1...3).contains(zoom) && (-2...2).contains(exposure) }
+}
+
 enum Message: Codable {
-    case hello(version: Int, panel: Panel, capabilities: DisplayCapabilities)
+    case challenge(phone: UUID, nonce: UUID)
+    case identify(id: UUID, name: String, proof: Data?)
+    case hello(version: Int, panel: Panel, capabilities: DisplayCapabilities, key: Data?, directAccess: Bool)
+    case directAccess(Bool)
+    case lens(LensSettings)
+    case microphoneGain(Float)
+    case microphoneLevel(Double)
     case capabilities(DisplayCapabilities)
     case playback(PlaybackReport)
     case resize(Panel)

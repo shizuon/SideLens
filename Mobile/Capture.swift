@@ -9,6 +9,7 @@ final class PhoneCapture: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate
     private let audio = AVCaptureAudioDataOutput()
     private let recording = AVCaptureSession()
     private var direct: USBMicrophone?
+    private var usbGain: Float = 1
     private var floating = false
     private var camera: AVCaptureDeviceInput?
     private var microphone: AVCaptureDeviceInput?
@@ -24,6 +25,7 @@ final class PhoneCapture: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate
     var onError: (String) -> Void = { _ in }
     var onImage: (CVPixelBuffer) -> Void = { _ in }
     var onLevel: (Double) -> Void = { _ in }
+    var onLens: (LensSettings, LensSettings) -> Void = { _, _ in }
 
     override init() {
         super.init()
@@ -79,23 +81,46 @@ final class PhoneCapture: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate
         }
     }
 
-    func adjust(zoom: CGFloat, locked: Bool, exposure: Float) {
+    func setUSBGain(_ gain: Float) {
+        queue.async { [self] in
+            usbGain = gain
+            direct?.setGain(gain)
+        }
+    }
+
+    func adjust(_ settings: LensSettings) {
         queue.async { [self] in
             guard let device = camera?.device else { return }
             do {
                 try device.lockForConfiguration()
                 defer { device.unlockForConfiguration() }
-                device.videoZoomFactor = max(device.minAvailableVideoZoomFactor, min(zoom, device.maxAvailableVideoZoomFactor))
+                device.videoZoomFactor = max(device.minAvailableVideoZoomFactor, min(CGFloat(settings.zoom), device.maxAvailableVideoZoomFactor))
+                let locked = settings.locked
                 let focus: AVCaptureDevice.FocusMode = locked ? .locked : .continuousAutoFocus
                 let light: AVCaptureDevice.ExposureMode = locked ? .locked : .continuousAutoExposure
                 let white: AVCaptureDevice.WhiteBalanceMode = locked ? .locked : .continuousAutoWhiteBalance
                 if device.isFocusModeSupported(focus) { device.focusMode = focus }
                 if device.isExposureModeSupported(light) { device.exposureMode = light }
                 if device.isWhiteBalanceModeSupported(white) { device.whiteBalanceMode = white }
-                let bias = max(device.minExposureTargetBias, min(exposure, device.maxExposureTargetBias))
-                device.setExposureTargetBias(bias)
-            } catch { onError(error.localizedDescription) }
+                let bias = max(device.minExposureTargetBias, min(settings.exposure, device.maxExposureTargetBias))
+                // The device still reports the previous bias until it applies this change to a frame.
+                device.setExposureTargetBias(bias) { [weak self, weak device] _ in
+                    self?.queue.async { [weak self, weak device] in
+                        guard let self, let device, self.camera?.device === device else { return }
+                        self.reportLens(device, request: settings)
+                    }
+                }
+            } catch {
+                onError("镜头调节失败 · " + error.localizedDescription)
+                reportLens(device, request: settings)
+            }
         }
+    }
+
+    private func reportLens(_ device: AVCaptureDevice, request: LensSettings) {
+        let zoom = (Float(device.videoZoomFactor) * 10).rounded() / 10
+        let bias = (device.exposureTargetBias * 10).rounded() / 10
+        onLens(request, LensSettings(zoom: zoom, exposure: bias, locked: device.exposureMode == .locked))
     }
 
     func stop() {
@@ -123,6 +148,7 @@ final class PhoneCapture: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate
     }
 
     private func shutdown() {
+        usbGain = 1
         if session.isRunning { session.stopRunning() }
         session.beginConfiguration()
         removeCamera()
@@ -266,7 +292,7 @@ final class PhoneCapture: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate
             try route.setActive(true)
             if usb {
                 let monitor = USBMicrophone()
-                try monitor.start(level: onLevel) { [weak self, weak monitor] in
+                try monitor.start(gain: usbGain, level: onLevel) { [weak self, weak monitor] in
                     self?.queue.async { [weak self, weak monitor] in
                         guard let self, let monitor, self.direct === monitor else { return }
                         self.fail(.mic, message: "USB 音频已断开，已停止收音")

@@ -21,14 +21,21 @@ final class MacSession: ObservableObject {
         let id: String
         let title: String
         let target: Target
-        enum Target: Equatable { case wired(Int), nearby(NWEndpoint) }
+        enum Target: Equatable { case wired(Int), nearby(NWEndpoint, UUID) }
     }
 
     @Published var transport: Transport = .usb {
         didSet { if transport != oldValue { refreshDiscovery() } }
     }
     @Published var code = ""
-    @Published var selected = ""
+    @Published var selected = "" {
+        didSet {
+            if selected != oldValue { enterCode = false; code = "" }
+        }
+    }
+    @Published var enterCode = false
+    @Published private(set) var directAccess = false
+    @Published private(set) var lens = LensSettings()
     @Published private(set) var devices: [Device] = []
     @Published private(set) var busy = false
     @Published private(set) var connected = false
@@ -55,7 +62,13 @@ final class MacSession: ObservableObject {
     let micMeter = MicrophoneMeter()
     @Published private(set) var permission = false
     @Published var message = ""
-    @Published var gain: Float = 1
+    @Published var gain = (UserDefaults.standard.object(forKey: "microphoneGain") as? NSNumber)?.floatValue ?? 1 {
+        didSet {
+            guard gain != oldValue else { return }
+            UserDefaults.standard.set(gain, forKey: "microphoneGain")
+            if sentRoute == .usb { link?.send(.microphoneGain(gain)) }
+        }
+    }
     @Published var settings = DesktopOptions() {
         didSet {
             guard settings != oldValue, screenOn else { return }
@@ -70,6 +83,8 @@ final class MacSession: ObservableObject {
     private var sentRoute: MicrophoneRoute?
     private var discover: Task<Void, Never>?
     private var browser: NWBrowser?
+    private var pairings = Pairings()
+    private var handshake: (phone: UUID, id: UUID)?
     private var dial: Task<Void, Never>?
     private var link: Link?
     private var pendingRequest: Task<Void, Never>?
@@ -77,7 +92,13 @@ final class MacSession: ObservableObject {
     private static let confirmationTimeout = "iPhone 暂未响应，请在手机上确认"
 
     var chosen: Device? { devices.first { $0.id == selected } }
-    var canConnect: Bool { chosen != nil && !busy && (transport == .usb || code.count == 8) }
+    var remembered: Pairing? {
+        guard case .nearby(_, let phone) = chosen?.target else { return nil }
+        return pairings.devices.first { $0.phone == phone }
+    }
+
+    var requiresCode: Bool { transport == .wifi && (remembered == nil || enterCode) }
+    var canConnect: Bool { chosen != nil && !busy && (!requiresCode || code.count == 8) }
     var displays: [(id: CGDirectDisplayID, name: String)] {
         NSScreen.screens.compactMap { screen in
             guard let id = screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? CGDirectDisplayID,
@@ -174,6 +195,7 @@ final class MacSession: ObservableObject {
         let route: MicrophoneRoute = usesUSBMicrophone ? (canUseUSBMicrophone ? .usb : .usbUnavailable) : .stream
         guard sentRoute != route else { return }
         sentRoute = route
+        if route == .usb { link?.send(.microphoneGain(gain)) }
         link?.send(.microphoneRoute(route))
         if route == .usbUnavailable && microphone {
             micLive = false
@@ -257,16 +279,20 @@ final class MacSession: ObservableObject {
                 }
             }
         } else {
+            do { pairings = try Pairings.load() }
+            catch { message = error.localizedDescription; return }
             let parameters = LANTransport.wifiParameters()
-            let search = NWBrowser(for: .bonjour(type: Transport.service, domain: nil), using: parameters)
+            let search = NWBrowser(for: .bonjourWithTXTRecord(type: Transport.service, domain: nil), using: parameters)
             browser = search
             search.browseResultsChangedHandler = { [weak self, weak search] results, _ in
                 DispatchQueue.main.async {
                     guard let self, let search, self.browser === search else { return }
                     self.setDevices(results.compactMap { result in
                         guard let endpoint = LANTransport.endpoint(for: result),
-                              case .service(let name, _, _, let scope) = endpoint else { return nil }
-                        return Device(id: name + (scope?.name ?? ""), title: name, target: .nearby(endpoint))
+                              case .service(let name, _, _, _) = endpoint,
+                              case .bonjour(let record) = result.metadata,
+                              let value = record["phone"], let phone = UUID(uuidString: value) else { return nil }
+                        return Device(id: phone.uuidString, title: name, target: .nearby(endpoint, phone))
                     }.sorted { $0.title < $1.title })
                 }
             }
@@ -302,9 +328,16 @@ final class MacSession: ObservableObject {
                 let connection: NWConnection
                 switch device.target {
                 case .wired(let id):
+                    pairings = try Pairings.load()
                     connection = try await Usbmux.connect(deviceID: id, port: Transport.usbPort, queue: .main)
-                case .nearby(let endpoint):
-                    connection = NWConnection(to: endpoint, using: LANTransport.wifiParameters(code: code))
+                case .nearby(let endpoint, _):
+                    let parameters: NWParameters
+                    if let remembered, !enterCode {
+                        parameters = LANTransport.wifiParameters(code: "", pairings: [remembered])
+                    } else {
+                        parameters = LANTransport.wifiParameters(code: code)
+                    }
+                    connection = NWConnection(to: endpoint, using: parameters)
                 }
                 if Task.isCancelled { connection.cancel(); return }
                 attach(connection)
@@ -345,6 +378,8 @@ final class MacSession: ObservableObject {
         dial = nil
         link = nil
         sentRoute = nil
+        handshake = nil
+        directAccess = false
         connected = false
         busy = false
         panel = nil
@@ -356,8 +391,31 @@ final class MacSession: ObservableObject {
 
     private func handle(_ event: Message) {
         switch event {
-        case .hello(let version, let size, let capabilities):
-            guard version == 2, size.valid, capabilities.valid, !connected else { link?.close("设备版本或显示尺寸不兼容"); return }
+        case .challenge(let phone, let nonce) where !connected && handshake == nil:
+            if case .nearby(_, let advertised) = chosen?.target, advertised != phone {
+                link?.close("iPhone 身份已变化，请重新选择设备")
+                return
+            }
+            let known = pairings.devices.first { $0.phone == phone }
+            let id = known?.id ?? UUID()
+            handshake = (phone, id)
+            link?.send(.identify(id: id, name: Host.current().localizedName ?? "Mac", proof: known?.proof(for: nonce)))
+        case .hello(let version, let size, let capabilities, let key, let direct):
+            guard version == 3, size.valid, capabilities.valid, let handshake, !connected else {
+                link?.close("设备版本或显示尺寸不兼容")
+                return
+            }
+            if let key {
+                guard key.count == 32, !direct else { link?.close("配对信息无效"); return }
+                do {
+                    try pairings.remember(Pairing(id: handshake.id, phone: handshake.phone, name: peer, key: key))
+                } catch { link?.close(error.localizedDescription); return }
+            } else if pairings.device(handshake.id) == nil {
+                link?.close("请重新配对 iPhone")
+                return
+            }
+            self.handshake = nil
+            directAccess = direct
             panel = size
             self.capabilities = capabilities
             busy = false
@@ -365,6 +423,12 @@ final class MacSession: ObservableObject {
             code = ""
             refreshOutputs()
             startScreen()
+        case .directAccess(let allowed) where connected:
+            directAccess = allowed
+        case .microphoneLevel(let value) where connected && (0...1).contains(value):
+            if microphone && usesUSBMicrophone { micMeter.level = value }
+        case .lens(let settings) where connected && settings.valid:
+            if camera { lens = settings }
         case .capabilities(let next) where connected && next.valid:
             let changed = settings.constrained(to: capabilities) != settings.constrained(to: next) || capabilities.hevc != next.hevc
             capabilities = next
@@ -399,6 +463,7 @@ final class MacSession: ObservableObject {
     private func updateSensors(camera: Bool, microphone: Bool, front: Bool) {
         clearRequest()
         if message == Self.confirmationTimeout { message = "" }
+        if !camera || self.front != front { lens = LensSettings() }
         self.front = front
         let needsOutput = (!self.camera && camera) || (!self.microphone && microphone)
         if self.camera && !camera {
@@ -441,6 +506,12 @@ final class MacSession: ObservableObject {
     }
 
     func flip() { link?.send(.flip) }
+
+    func setLens(_ settings: LensSettings) {
+        guard camera else { return }
+        lens = settings
+        link?.send(.lens(settings))
+    }
 
     func startScreen() {
         guard let panel, let link, connected else { return }

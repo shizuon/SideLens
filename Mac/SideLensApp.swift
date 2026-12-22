@@ -4,18 +4,15 @@ import ServiceManagement
 
 @main
 struct SideLensApp: App {
+    @NSApplicationDelegateAdaptor(SideLensAppDelegate.self) private var appDelegate
     @StateObject private var session = MacSession()
+    @AppStorage("showInDock") private var showInDock = true
 
     var body: some Scene {
         Window("映伴", id: "control") {
             MacHome(session: session)
                 .preferredColorScheme(.dark)
-                .onReceive(NotificationCenter.default.publisher(for: NSApplication.willTerminateNotification)) { _ in
-                    session.wireless.endAll()
-                }
-                .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
-                    session.refreshDevices()
-                }
+                .onAppear { appDelegate.session = session }
         }
         .windowResizability(.contentSize)
         .windowStyle(.hiddenTitleBar)
@@ -28,23 +25,67 @@ struct SideLensApp: App {
                     session.refreshDevices()
                     session.refreshDiscovery()
                 }.keyboardShortcut("r")
+                Divider()
+                Toggle("在 Dock 中显示", isOn: $showInDock)
             }
         }
         MenuBarExtra {
-            MenuControls(session: session)
+            MenuControls(session: session, showInDock: $showInDock)
         } label: {
             Label("映伴", systemImage: session.connected ? "rectangle.connected.to.line.below" : "display")
         }
+        .onChange(of: showInDock, initial: true) {
+            appDelegate.showInDock = showInDock
+        }
+    }
+}
+
+@MainActor
+final class SideLensAppDelegate: NSObject, NSApplicationDelegate {
+    weak var session: MacSession?
+    var showInDock = true { didSet { updateDock() } }
+
+    private func updateDock() {
+        let policy: NSApplication.ActivationPolicy = showInDock ? .regular : .accessory
+        guard NSApp.activationPolicy() != policy else { return }
+        let window = NSApp.windows.first { $0.title == "映伴" && $0.isVisible }
+        NSApp.setActivationPolicy(policy)
+        window?.makeKeyAndOrderFront(nil)
+    }
+
+    func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }
+
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
+        // Launch Services can promote an accessory app when it is opened from Finder.
+        DispatchQueue.main.async { self.updateDock() }
+        return true
+    }
+
+    func applicationDidBecomeActive(_ notification: Notification) {
+        updateDock()
+        session?.refreshDevices()
+    }
+
+    func applicationWillTerminate(_ notification: Notification) {
+        session?.wireless.endAll()
     }
 }
 
 private struct MenuControls: View {
     @Environment(\.openWindow) private var openWindow
     @ObservedObject var session: MacSession
+    @Binding var showInDock: Bool
+
     var body: some View {
         Button("打开映伴") {
-            NSApp.activate(ignoringOtherApps: true)
             openWindow(id: "control")
+            DispatchQueue.main.async {
+                NSApp.activate(ignoringOtherApps: true)
+                if let window = NSApp.windows.first(where: { $0.title == "映伴" }) {
+                    if window.isMiniaturized { window.deminiaturize(nil) }
+                    window.makeKeyAndOrderFront(nil)
+                }
+            }
         }
         if session.connected {
             Divider()
@@ -56,6 +97,8 @@ private struct MenuControls: View {
             Divider()
             Button("断开 iPhone") { session.disconnect() }
         }
+        Divider()
+        Toggle("在 Dock 中显示", isOn: $showInDock)
         Button("退出映伴") { NSApp.terminate(nil) }.keyboardShortcut("q")
     }
 }
@@ -64,6 +107,7 @@ private struct MacHome: View {
     @ObservedObject var session: MacSession
     @State private var help = false
     @State private var advanced = false
+    @State private var adjustCamera = false
     @FocusState private var codeFocus: Bool
 
     var body: some View {
@@ -90,7 +134,13 @@ private struct MacHome: View {
         .background(Ink.background.ignoresSafeArea())
         .tint(Ink.mint)
         .onChange(of: session.selected) {
-            if session.transport == .wifi { codeFocus = session.chosen != nil }
+            codeFocus = session.chosen != nil && session.requiresCode
+        }
+        .onChange(of: session.enterCode) {
+            codeFocus = session.enterCode
+        }
+        .onChange(of: session.camera) {
+            if !session.camera { adjustCamera = false }
         }
     }
 
@@ -120,7 +170,17 @@ private struct MacHome: View {
                     Spacer()
                     if session.busy { ProgressView().controlSize(.small) }
                 }
-                if session.transport == .wifi {
+                if session.remembered != nil {
+                    HStack {
+                        Label("已配对", systemImage: "checkmark.shield.fill").foregroundStyle(Ink.mint)
+                        Spacer()
+                        Button(session.enterCode ? "使用已保存的配对" : "改用配对码") {
+                            session.enterCode.toggle()
+                            session.code = ""
+                        }.buttonStyle(.plain).disabled(session.busy)
+                    }.font(.system(size: 13))
+                }
+                if session.requiresCode {
                     TextField("输入 iPhone 上的 8 位配对码", text: $session.code)
                         .textFieldStyle(.plain).font(.system(size: 16, design: .monospaced))
                         .padding(11).background(.black.opacity(0.24), in: RoundedRectangle(cornerRadius: 10))
@@ -155,7 +215,11 @@ private struct MacHome: View {
         VStack(spacing: 14) {
             HStack(spacing: 11) {
                 Image(systemName: "iphone").font(.system(size: 23)).foregroundStyle(Ink.mint)
-                Text(session.peer).font(.system(size: 16, weight: .medium)).lineLimit(1)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(session.peer).font(.system(size: 16, weight: .medium)).lineLimit(1)
+                    Text(session.directAccess ? "相机和麦克风可直接开启" : "开启相机和麦克风需手机确认")
+                        .font(.system(size: 12)).foregroundStyle(session.directAccess ? Ink.mint : Ink.muted)
+                }.help("点 iPhone 左上角的连接状态，在「已配对的 Mac」中更改授权")
                 Spacer()
                 Button("断开") { session.disconnect() }.buttonStyle(.plain)
                     .foregroundStyle(Ink.muted).padding(.horizontal, 12).padding(.vertical, 6)
@@ -195,26 +259,73 @@ private struct MacHome: View {
             row(icon: "video", color: Ink.ice, label: "摄像头", detail: cameraDetail, enabled: session.camera,
                 action: { session.request(.camera, enable: $0) }) {
                 outputMenu(.camera)
+                Button { adjustCamera.toggle() } label: {
+                    Image(systemName: "slider.horizontal.3").font(.system(size: 14))
+                        .foregroundStyle(session.camera ? Ink.ice : Ink.muted)
+                        .frame(width: 22, height: 25).contentShape(Rectangle())
+                }.buttonStyle(.plain).disabled(!session.camera)
+                    .help("缩放、曝光补偿与对焦锁定").accessibilityLabel("镜头设置")
+                    .popover(isPresented: $adjustCamera) { lensSettings }
             }
             rule
             row(icon: "mic", color: Ink.amber, label: "麦克风", detail: micDetail, enabled: session.microphone,
                 action: { session.request(.mic, enable: $0) }) {
-                if session.microphone && !session.usesUSBMicrophone {
+                if session.microphone {
                     MicrophoneActivity(meter: session.micMeter).frame(width: 48)
                 }
                 outputMenu(.mic)
             }
-            if session.microphone && !session.usesUSBMicrophone {
-                HStack(spacing: 12) {
-                    Text("增益").foregroundStyle(Ink.muted)
-                    Slider(value: $session.gain, in: 0...2, step: 0.05).tint(Ink.amber)
-                    Text("\(Int((session.gain * 100).rounded()))%").monospacedDigit().frame(width: 48)
+            HStack(spacing: 10) {
+                Text("增益").foregroundStyle(Ink.muted)
+                Slider(value: $session.gain, in: Sound.gainRange, step: 0.05)
+                    .tint(Ink.amber).accessibilityLabel("麦克风增益")
+                    .accessibilityValue("\(gainPercent)%")
+                Menu {
+                    ForEach([0, 50, 100, 150, 200, 300, 400], id: \.self) { percent in
+                        Button(percent == 0 ? "静音" : "\(percent)%") { session.gain = Float(percent) / 100 }
+                    }
+                } label: {
+                    Text("\(gainPercent)%").monospacedDigit()
                 }
-                .font(.system(size: 12)).padding(.leading, 66).padding(.trailing, 18).padding(.bottom, 14)
+                .menuStyle(.borderlessButton).frame(width: 65).accessibilityLabel("增益预设")
+                Button { session.gain = 1 } label: { Image(systemName: "arrow.counterclockwise") }
+                    .buttonStyle(.plain).help("恢复到 100%").accessibilityLabel("复位增益")
             }
+            .font(.system(size: 12)).padding(.leading, 66).padding(.trailing, 20).padding(.bottom, 15)
         }
         .background(Ink.panel, in: RoundedRectangle(cornerRadius: 20))
         .overlay(RoundedRectangle(cornerRadius: 20).stroke(Ink.rule))
+    }
+
+    private var gainPercent: Int { Int((session.gain * 100).rounded()) }
+
+    private var lensSettings: some View {
+        let lens = Binding(get: { session.lens }, set: session.setLens)
+        return VStack(alignment: .leading, spacing: 16) {
+            HStack {
+                Text("镜头设置").font(.headline)
+                Spacer()
+                Button("复位") { session.setLens(LensSettings()) }
+            }
+            Picker("镜头", selection: Binding(get: { session.front }, set: {
+                if $0 != session.front { session.flip() }
+            })) {
+                Text("前置").tag(true)
+                Text("后置").tag(false)
+            }.pickerStyle(.segmented)
+            HStack {
+                Slider(value: lens.zoom, in: 1...3, step: 0.1) { Text("缩放") }
+                    .accessibilityLabel("缩放")
+                Text("\(session.lens.zoom, specifier: "%.1f")×").frame(width: 44, alignment: .trailing)
+            }
+            HStack {
+                Slider(value: lens.exposure, in: -2...2, step: 0.1) { Text("曝光补偿") }
+                    .accessibilityLabel("曝光补偿")
+                Text("\(session.lens.exposure, specifier: "%+.1f")").frame(width: 44, alignment: .trailing)
+            }
+            Toggle("锁定对焦和曝光", isOn: lens.locked).toggleStyle(.switch)
+                .accessibilityLabel("锁定对焦和曝光")
+        }.monospacedDigit().padding(20).frame(width: 320)
     }
 
     private func outputMenu(_ sensor: Sensor) -> some View {
@@ -268,7 +379,7 @@ private struct MacHome: View {
     }
 
     private var cameraDetail: String {
-        if session.requested == .camera { return "等待 iPhone 确认" }
+        if session.requested == .camera { return session.directAccess || session.camera ? "正在切换" : "等待 iPhone 确认" }
         if session.cameraLive { return "\(session.cameraName) · 已输出" }
         if session.cameraDestination == nil {
             return session.camera ? "仅预览 · 请选可用设备" : "\(session.cameraName) · 未启用"
@@ -278,7 +389,8 @@ private struct MacHome: View {
     }
 
     private var micDetail: String {
-        if session.requested == .mic { return "等待 iPhone 确认" }
+        if session.requested == .mic { return session.directAccess || session.microphone ? "正在切换" : "等待 iPhone 确认" }
+        if session.microphone && session.gain == 0 { return "麦克风已静音 · 增益 0%" }
         if session.usesUSBMicrophone {
             if session.micLive { return "iPhone · USB 直连中" }
             return session.canUseUSBMicrophone ? session.microphoneName : session.usbAudioHelp
@@ -360,7 +472,7 @@ private struct MacHome: View {
     private var guide: some View {
         VStack(alignment: .leading, spacing: 12) {
             Text("如何使用映伴").font(.headline)
-            Text("用数据线连接，或在两端选择 Wi-Fi 并输入手机配对码。使用期间让映伴留在 iPhone 前台。")
+            Text("USB 或 Wi-Fi 配对一次即可。轻点手机左上角的连接状态，可允许这台 Mac 直接开启相机和麦克风。")
             Text("副屏可在系统设置里排列。轻点主画面显示控制栏。轻点小窗交换画面，拖动小窗可移到四角。隐藏小窗后两路仍会传输。")
             Text("点「输出」选择设备。在会议软件或 OBS 中选择对应的输入。")
             Text("USB 直连收音需先在「音频 MIDI 设置」启用 iPhone，再连接映伴。手机播放的其他声音也可能传给 Mac。启用或停用后请核对默认输入。")

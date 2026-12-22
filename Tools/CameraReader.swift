@@ -1,7 +1,7 @@
 import AVFoundation
 import Foundation
 
-/// An independent AVFoundation client reads only OBS Virtual Camera. It retains
+/// An independent AVFoundation client reads the selected virtual camera. It retains
 /// sample counts and three luma measurements, never images or sound.
 @main final class CameraReader: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate {
     private var received = 0
@@ -9,12 +9,13 @@ import Foundation
 
     static func main() throws {
         guard AVCaptureDevice.authorizationStatus(for: .video) == .authorized else {
-            print("Grant the test host camera access to verify OBS output.")
+            print("Grant the test host camera access to verify camera output.")
             exit(2)
         }
+        let uid = CommandLine.arguments[1]
         let choices = AVCaptureDevice.DiscoverySession(deviceTypes: [.external], mediaType: .video, position: .unspecified)
-        guard let camera = choices.devices.first(where: { $0.uniqueID.uppercased() == CameraSink.deviceUID })
-        else { print("OBS Virtual Camera unavailable"); exit(3) }
+        guard let camera = choices.devices.first(where: { $0.uniqueID == uid })
+        else { print("Selected virtual camera unavailable"); exit(3) }
         let input = try AVCaptureDeviceInput(device: camera)
         let session = AVCaptureSession()
         let client = CameraReader()

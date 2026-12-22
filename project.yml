@@ -30,6 +30,7 @@ targets:
     sources:
       - Shared
       - Mac
+      - Camera/CameraIdentity.swift
       - Art/Mac.xcassets
       - AWDLHelper/Service.swift
       - path: AWDLHelper/local.sidelens.mac.awdl.plist
@@ -40,7 +41,7 @@ targets:
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: local.sidelens.mac
-        CURRENT_PROJECT_VERSION: 7
+        CURRENT_PROJECT_VERSION: 8
         SWIFT_OBJC_BRIDGING_HEADER: Mac/VirtualDisplay.h
         INFOPLIST_FILE: Mac/Info.plist
       configs:
@@ -59,6 +60,47 @@ targets:
         CODE_SIGN_INJECT_BASE_ENTITLEMENTS: NO
         CREATE_INFOPLIST_SECTION_IN_BINARY: YES
         GENERATE_INFOPLIST_FILE: YES
+        SKIP_INSTALL: YES
+  SideLensCamera:
+    type: application
+    productName: SideLens Camera
+    platform: macOS
+    sources: [Camera/Manager, Art/Mac.xcassets]
+    dependencies:
+      - target: SideLensCameraExtension
+        link: false
+        embed: true
+        codeSign: true
+        copy:
+          destination: wrapper
+          subpath: Contents/Library/SystemExtensions
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: local.sidelens.camera
+        PRODUCT_NAME: SideLens Camera
+        CURRENT_PROJECT_VERSION: 2
+        GENERATE_INFOPLIST_FILE: YES
+        INFOPLIST_KEY_CFBundleDisplayName: 映伴相机
+        INFOPLIST_KEY_LSApplicationCategoryType: public.app-category.utilities
+        CODE_SIGN_ENTITLEMENTS: Camera/Manager/Camera.entitlements
+        ENABLE_APP_SANDBOX: YES
+        REGISTER_APP_GROUPS: YES
+    scheme: {}
+  SideLensCameraExtension:
+    type: system-extension
+    productName: local.sidelens.camera.extension
+    platform: macOS
+    sources: [Camera/Extension, Camera/CameraIdentity.swift]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: local.sidelens.camera.extension
+        PRODUCT_NAME: $(PRODUCT_BUNDLE_IDENTIFIER)
+        CURRENT_PROJECT_VERSION: 2
+        ASSETCATALOG_COMPILER_APPICON_NAME: ""
+        INFOPLIST_FILE: Camera/Extension/Info.plist
+        CODE_SIGN_ENTITLEMENTS: Camera/Extension/Extension.entitlements
+        ENABLE_APP_SANDBOX: YES
+        REGISTER_APP_GROUPS: YES
         SKIP_INSTALL: YES
   SideLensMobile:
     type: application

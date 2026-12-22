@@ -45,9 +45,11 @@ final class MacSession: ObservableObject {
     @Published private(set) var microphone = false
     @Published private(set) var front = true
     @Published private(set) var requested: Sensor?
-    @Published private(set) var cameraAvailable = false
+    @Published private(set) var cameras = [CameraSink.Device]()
+    @Published private(set) var microphones = [MicrophoneOutput.Device]()
+    @Published private(set) var cameraID = UserDefaults.standard.string(forKey: "cameraOutputUID") ?? SideLensCamera.uid
+    @Published private(set) var microphoneID = UserDefaults.standard.string(forKey: "microphoneOutputUID") ?? MicrophoneOutput.uid
     @Published private(set) var cameraLive = false
-    @Published private(set) var micAvailable = false
     @Published private(set) var micLive = false
     let micMeter = MicrophoneMeter()
     @Published private(set) var permission = false
@@ -61,6 +63,7 @@ final class MacSession: ObservableObject {
     }
     let preview = VideoSurface()
     private let display = DesktopFeed()
+    private var monitor: DeviceMonitor?
     private var cameraSink: CameraSink?
     private var micOutput: MicrophoneOutput?
     private var discover: Task<Void, Never>?
@@ -69,6 +72,7 @@ final class MacSession: ObservableObject {
     private var link: Link?
     private var pendingRequest: Task<Void, Never>?
     private var lastMeter: TimeInterval = 0
+    private static let confirmationTimeout = "iPhone 暂未响应，请在手机上确认"
 
     var chosen: Device? { devices.first { $0.id == selected } }
     var canConnect: Bool { chosen != nil && !busy && (transport == .usb || code.count == 8) }
@@ -103,16 +107,76 @@ final class MacSession: ObservableObject {
         }
         preview.onError = { [weak self] in self?.message = $0 }
         refreshDevices()
+        monitor = DeviceMonitor { [weak self] in self?.refreshOutputs() }
         refreshDiscovery()
     }
 
     func refreshDevices() {
         wireless.refresh()
         permission = CGPreflightScreenCaptureAccess()
-        cameraAvailable = CameraSink.findDevice() != nil
-        micAvailable = MicrophoneOutput.device() != nil
-        if microphone && micAvailable && micOutput == nil { openMicrophone() }
-        if camera && cameraAvailable && cameraSink == nil { openCamera() }
+        refreshOutputs()
+    }
+
+    var cameraDestination: CameraSink.Device? { cameras.first { $0.id == cameraID } }
+    var micDestination: MicrophoneOutput.Device? { microphones.first { $0.id == microphoneID } }
+
+    var cameraName: String {
+        cameraDestination?.name ?? (cameraID == SideLensCamera.uid ? SideLensCamera.name : "所选摄像头")
+    }
+
+    var microphoneName: String {
+        micDestination?.name ?? (microphoneID == MicrophoneOutput.uid ? MicrophoneOutput.name : "所选麦克风")
+    }
+
+    func selectCamera(_ uid: String) {
+        cameraID = uid
+        UserDefaults.standard.set(uid, forKey: "cameraOutputUID")
+        message = ""
+        refreshOutputs()
+    }
+
+    func selectMicrophone(_ uid: String) {
+        microphoneID = uid
+        UserDefaults.standard.set(uid, forKey: "microphoneOutputUID")
+        message = ""
+        refreshOutputs()
+    }
+
+    func openCameraManager() {
+        let url = URL(fileURLWithPath: "/Applications/SideLens Camera.app")
+        guard Bundle(url: url)?.bundleIdentifier == "local.sidelens.camera" else {
+            message = "请先将 SideLens Camera.app 放入「应用程序」，再启用相机扩展"
+            return
+        }
+        NSWorkspace.shared.openApplication(at: url, configuration: .init()) { [weak self] _, error in
+            if let error { Task { @MainActor in self?.message = error.localizedDescription } }
+        }
+    }
+
+    private func refreshOutputs() {
+        let video = CameraSink.devices()
+        let audio = MicrophoneOutput.devices()
+        if cameras != video { cameras = video }
+        if microphones != audio { microphones = audio }
+        // A missing destination must never redirect a live feed to a different device.
+        if cameraSink?.destination != cameraDestination {
+            cameraSink = nil
+            cameraLive = false
+            if camera, let target = cameraDestination {
+                do { cameraSink = try CameraSink(destination: target) }
+                catch { message = error.localizedDescription }
+            }
+        }
+        if micOutput?.destination != micDestination {
+            micOutput = nil
+            micLive = false
+            if microphone, let target = micDestination {
+                do {
+                    micOutput = try MicrophoneOutput(uid: target.id)
+                    micLive = true
+                } catch { message = error.localizedDescription }
+            }
+        }
     }
 
     private func stopDiscovery() {
@@ -283,32 +347,22 @@ final class MacSession: ObservableObject {
 
     private func updateSensors(camera: Bool, microphone: Bool, front: Bool) {
         clearRequest()
+        if message == Self.confirmationTimeout { message = "" }
         self.front = front
-        if self.camera != camera {
-            self.camera = camera
-            if camera { openCamera() }
-            else { cameraSink = nil; cameraLive = false; preview.flush() }
+        let needsOutput = (!self.camera && camera) || (!self.microphone && microphone)
+        if self.camera && !camera {
+            cameraSink = nil
+            cameraLive = false
+            preview.flush()
         }
-        if self.microphone != microphone {
-            self.microphone = microphone
-            if microphone { openMicrophone() }
-            else { micOutput = nil; micLive = false; micMeter.level = 0 }
-        }
-    }
-
-    private func openCamera() {
-        do { cameraSink = try CameraSink() }
-        catch { message = error.localizedDescription }
-    }
-
-    private func openMicrophone() {
-        do {
-            micOutput = try MicrophoneOutput()
-            micLive = true
-        } catch {
+        if self.microphone && !microphone {
+            micOutput = nil
             micLive = false
-            message = micAvailable ? error.localizedDescription : "手机正在收音，系统麦克风尚未载入"
+            micMeter.level = 0
         }
+        self.camera = camera
+        self.microphone = microphone
+        if needsOutput { refreshOutputs() }
     }
 
     func request(_ sensor: Sensor, enable: Bool) {
@@ -320,7 +374,7 @@ final class MacSession: ObservableObject {
             try? await Task.sleep(for: .seconds(30))
             if !Task.isCancelled {
                 self?.requested = nil
-                self?.message = "iPhone 暂未响应，请在手机上确认"
+                self?.message = Self.confirmationTimeout
             }
         }
     }

@@ -10,6 +10,7 @@ final class SoundBuffer {
         var head = 0
         var count = 0
         var primed = false
+        var fraction = 0.0
     }
     private let ring = OSAllocatedUnfairLock(initialState: Ring())
 
@@ -24,51 +25,70 @@ final class SoundBuffer {
                 }
                 if r.count + input.count >= r.data.count {
                     r.head = position
+                    r.fraction = 0
                     r.count = r.data.count
                 } else { r.count += input.count }
             }
         }
     }
 
-    func render(_ output: UnsafeMutablePointer<Float>, frames: Int) {
-        output.update(repeating: 0, count: frames * 2)
+    func render(_ output: UnsafeMutablePointer<Float>, frames: Int, channels: Int = 2, sampleRate: Double = Sound.rate) {
+        output.update(repeating: 0, count: frames * channels)
+        let step = Sound.rate / sampleRate
         _ = ring.withLockIfAvailableUnchecked { r in
             if !r.primed { r.primed = r.count >= 960 }
             guard r.primed else { return }
-            let samples = min(r.count, frames)
-            for index in 0..<samples {
-                let value = r.data[r.head]
-                output[index * 2] = value
-                output[index * 2 + 1] = value
-                r.head = (r.head + 1) % r.data.count
+            for index in 0..<frames {
+                guard r.count > 0 else {
+                    r.primed = false
+                    r.fraction = 0
+                    break
+                }
+                var value = r.data[r.head]
+                if r.fraction > 0 && r.count > 1 {
+                    let next = r.data[(r.head + 1) % r.data.count]
+                    value += (next - value) * Float(r.fraction)
+                }
+                output[index * channels] = value
+                if channels > 1 { output[index * channels + 1] = value }
+                r.fraction += step
+                let consumed = min(r.count, Int(r.fraction))
+                r.head = (r.head + consumed) % r.data.count
+                r.count -= consumed
+                r.fraction -= Double(consumed)
             }
-            r.count -= samples
-            if samples < frames { r.primed = false }
         }
     }
 }
 
 final class MicrophoneOutput {
-    static let name = "SideLens Mic 2ch"
-    static let uid = "SideLensMic2ch_UID"
-    let samples = SoundBuffer()
-    private let unit: AudioUnit
-
-    static func device() -> AudioDeviceID? {
-        var address = AudioObjectPropertyAddress(mSelector: kAudioHardwarePropertyTranslateUIDToDevice,
-            mScope: kAudioObjectPropertyScopeGlobal, mElement: kAudioObjectPropertyElementMain)
-        var device: AudioDeviceID = 0
-        var size = UInt32(MemoryLayout.size(ofValue: device))
-        var value = uid as CFString
-        let result = withUnsafePointer(to: &value) { pointer in
-            AudioObjectGetPropertyData(AudioObjectID(kAudioObjectSystemObject), &address,
-                UInt32(MemoryLayout<CFString>.size), pointer, &size, &device)
-        }
-        return result == noErr && device != kAudioObjectUnknown ? device : nil
+    struct Device: Identifiable, Equatable {
+        let id: String
+        let name: String
+        let objectID: AudioDeviceID
     }
 
-    init() throws {
-        guard var device = Self.device() else { throw Feedback("请先安装 SideLens Mic 并重新载入音频设备") }
+    static let name = "SideLens Mic 2ch"
+    static let uid = "SideLensMic2ch_UID"
+    let destination: Device
+    let samples = SoundBuffer()
+    private let unit: AudioUnit
+    private let renderer: OutputRenderer
+
+    static func devices() -> [Device] {
+        allDevices().compactMap(candidate)
+            .sorted { lhs, rhs in
+                if lhs.id == uid || rhs.id == uid { return rhs.id != uid }
+                return lhs.name.localizedStandardCompare(rhs.name) == .orderedAscending
+            }
+    }
+
+    init(uid: String) throws {
+        guard let selected = Self.devices().first(where: { $0.id == uid }) else {
+            throw Feedback("所选虚拟麦克风未连接，请刷新设备")
+        }
+        destination = selected
+        var device = selected.objectID
         var desc = AudioComponentDescription(componentType: kAudioUnitType_Output,
             componentSubType: kAudioUnitSubType_HALOutput, componentManufacturer: kAudioUnitManufacturer_Apple,
             componentFlags: 0, componentFlagsMask: 0)
@@ -79,20 +99,26 @@ final class MicrophoneOutput {
         }
         unit = audioUnit
         do {
-            // Bind the HAL unit to the dedicated loopback device before starting it.
+            // Bind the HAL unit to the chosen loopback device before starting it.
             // Never play microphone samples through a default speaker or change defaults.
             try Self.set(audioUnit, kAudioOutputUnitProperty_CurrentDevice, kAudioUnitScope_Global, &device)
-            var format = AudioStreamBasicDescription(mSampleRate: Sound.rate, mFormatID: kAudioFormatLinearPCM,
+            var bound: AudioDeviceID = 0
+            try Self.get(audioUnit, kAudioOutputUnitProperty_CurrentDevice, kAudioUnitScope_Global, &bound)
+            guard bound == device else { throw Feedback("无法绑定到指定的音频设备") }
+            var hardware = AudioStreamBasicDescription()
+            try Self.get(audioUnit, kAudioUnitProperty_StreamFormat, kAudioUnitScope_Output, &hardware)
+            let channels = hardware.mChannelsPerFrame
+            guard channels > 0, hardware.mSampleRate > 0 else { throw Feedback("虚拟麦克风格式不可用") }
+            renderer = OutputRenderer(samples: samples, channels: Int(channels), rate: hardware.mSampleRate)
+            var format = AudioStreamBasicDescription(mSampleRate: hardware.mSampleRate, mFormatID: kAudioFormatLinearPCM,
                 mFormatFlags: kAudioFormatFlagIsFloat | kAudioFormatFlagIsPacked,
-                mBytesPerPacket: 8, mFramesPerPacket: 1, mBytesPerFrame: 8,
-                mChannelsPerFrame: 2, mBitsPerChannel: 32, mReserved: 0)
+                mBytesPerPacket: 4 * channels, mFramesPerPacket: 1, mBytesPerFrame: 4 * channels,
+                mChannelsPerFrame: channels, mBitsPerChannel: 32, mReserved: 0)
             try Self.set(audioUnit, kAudioUnitProperty_StreamFormat, kAudioUnitScope_Input, &format)
             var callback = AURenderCallbackStruct(inputProc: { ref, _, _, _, frameCount, ioData in
-                guard let output = ioData?.pointee.mBuffers.mData else { return kAudio_ParamError }
-                let samples = Unmanaged<SoundBuffer>.fromOpaque(ref).takeUnretainedValue()
-                samples.render(output.assumingMemoryBound(to: Float.self), frames: Int(frameCount))
-                return noErr
-            }, inputProcRefCon: Unmanaged.passUnretained(samples).toOpaque())
+                let renderer = Unmanaged<OutputRenderer>.fromOpaque(ref).takeUnretainedValue()
+                return renderer.render(ioData, frames: Int(frameCount))
+            }, inputProcRefCon: Unmanaged.passUnretained(renderer).toOpaque())
             try Self.set(audioUnit, kAudioUnitProperty_SetRenderCallback, kAudioUnitScope_Input, &callback)
             let initialization = AudioUnitInitialize(audioUnit)
             guard initialization == noErr else { throw Feedback("麦克风初始化失败 · \(initialization)") }
@@ -112,9 +138,98 @@ final class MicrophoneOutput {
         if status != noErr { throw Feedback("无法配置虚拟麦克风 · \(status)") }
     }
 
+    private static func get<T>(_ unit: AudioUnit, _ property: AudioUnitPropertyID,
+                               _ scope: AudioUnitScope, _ value: inout T) throws {
+        var size = UInt32(MemoryLayout<T>.size)
+        let status = withUnsafeMutableBytes(of: &value) {
+            AudioUnitGetProperty(unit, property, scope, 0, $0.baseAddress!, &size)
+        }
+        if status != noErr { throw Feedback("无法配置虚拟麦克风 · \(status)") }
+    }
+
+    private static func candidate(_ objectID: AudioDeviceID) -> Device? {
+        var alive: UInt32 = 0, hidden: UInt32 = 0, transport: UInt32 = 0
+        guard read(objectID, kAudioDevicePropertyTransportType, &transport), transport == kAudioDeviceTransportTypeVirtual,
+              read(objectID, kAudioDevicePropertyDeviceIsAlive, &alive), alive != 0,
+              read(objectID, kAudioDevicePropertyIsHidden, &hidden), hidden == 0,
+              channels(objectID, input: true) > 0, channels(objectID, input: false) > 0,
+              let id = string(objectID, kAudioDevicePropertyDeviceUID), !id.isEmpty,
+              let name = string(objectID, kAudioObjectPropertyName), !name.isEmpty else { return nil }
+        return Device(id: id, name: name, objectID: objectID)
+    }
+
+    private static func allDevices() -> [AudioDeviceID] {
+        var address = AudioObjectPropertyAddress(mSelector: kAudioHardwarePropertyDevices,
+            mScope: kAudioObjectPropertyScopeGlobal, mElement: kAudioObjectPropertyElementMain)
+        var size: UInt32 = 0
+        guard AudioObjectGetPropertyDataSize(AudioObjectID(kAudioObjectSystemObject), &address, 0, nil, &size) == noErr,
+              size >= 4 else { return [] }
+        var devices = [AudioDeviceID](repeating: 0, count: Int(size) / MemoryLayout<AudioDeviceID>.size)
+        var used = size
+        let status = devices.withUnsafeMutableBytes {
+            AudioObjectGetPropertyData(AudioObjectID(kAudioObjectSystemObject), &address, 0, nil, &used, $0.baseAddress!)
+        }
+        return status == noErr ? Array(devices.prefix(Int(used) / MemoryLayout<AudioDeviceID>.size)) : []
+    }
+
+    private static func channels(_ device: AudioDeviceID, input: Bool) -> Int {
+        var address = AudioObjectPropertyAddress(mSelector: kAudioDevicePropertyStreamConfiguration,
+            mScope: input ? kAudioObjectPropertyScopeInput : kAudioObjectPropertyScopeOutput,
+            mElement: kAudioObjectPropertyElementMain)
+        var size: UInt32 = 0
+        guard AudioObjectGetPropertyDataSize(device, &address, 0, nil, &size) == noErr, size > 0 else { return 0 }
+        let raw = UnsafeMutableRawPointer.allocate(byteCount: Int(size), alignment: MemoryLayout<AudioBufferList>.alignment)
+        defer { raw.deallocate() }
+        var used = size
+        guard AudioObjectGetPropertyData(device, &address, 0, nil, &used, raw) == noErr else { return 0 }
+        let list = UnsafeMutableAudioBufferListPointer(raw.assumingMemoryBound(to: AudioBufferList.self))
+        return list.reduce(0) { $0 + Int($1.mNumberChannels) }
+    }
+
+    private static func string(_ object: AudioObjectID, _ selector: AudioObjectPropertySelector) -> String? {
+        var address = AudioObjectPropertyAddress(mSelector: selector,
+            mScope: kAudioObjectPropertyScopeGlobal, mElement: kAudioObjectPropertyElementMain)
+        var value: Unmanaged<CFString>?
+        var size = UInt32(MemoryLayout<Unmanaged<CFString>?>.size)
+        let status = withUnsafeMutablePointer(to: &value) {
+            AudioObjectGetPropertyData(object, &address, 0, nil, &size, $0)
+        }
+        guard status == noErr, let value else { return nil }
+        return value.takeRetainedValue() as String
+    }
+
+    private static func read(_ object: AudioObjectID, _ selector: AudioObjectPropertySelector, _ value: inout UInt32) -> Bool {
+        var address = AudioObjectPropertyAddress(mSelector: selector,
+            mScope: kAudioObjectPropertyScopeGlobal, mElement: kAudioObjectPropertyElementMain)
+        var size = UInt32(MemoryLayout<UInt32>.size)
+        return withUnsafeMutableBytes(of: &value) {
+            AudioObjectGetPropertyData(object, &address, 0, nil, &size, $0.baseAddress!) == noErr
+        }
+    }
+
     deinit {
         AudioOutputUnitStop(unit)
         AudioUnitUninitialize(unit)
         AudioComponentInstanceDispose(unit)
+    }
+}
+
+/// Immutable client layout for the interleaved float buffer requested from the HAL.
+private final class OutputRenderer {
+    let samples: SoundBuffer
+    let channels: Int
+    let rate: Double
+
+    init(samples: SoundBuffer, channels: Int, rate: Double) {
+        self.samples = samples
+        self.channels = channels
+        self.rate = rate
+    }
+
+    func render(_ ioData: UnsafeMutablePointer<AudioBufferList>?, frames: Int) -> OSStatus {
+        guard let buffer = ioData?.pointee.mBuffers, let data = buffer.mData,
+              Int(buffer.mDataByteSize) >= frames * channels * MemoryLayout<Float>.size else { return kAudio_ParamError }
+        samples.render(data.assumingMemoryBound(to: Float.self), frames: frames, channels: channels, sampleRate: rate)
+        return noErr
     }
 }

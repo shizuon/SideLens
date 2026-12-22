@@ -112,13 +112,13 @@ final class DuplexTest {
         guard wireReady, let mac, let phone else { throw Feedback("TLS handshake timeout") }
         print("Paired on encrypted loopback")
         if CommandLine.arguments.contains("--camera") {
-            guard let pair = CameraSink.findDevice() else { throw Feedback("No camera sink") }
+            guard let pair = CameraSink.devices().first(where: { $0.id == SideLensCamera.uid }) else { throw Feedback("SideLens Camera unavailable") }
             var address = CMIOObjectPropertyAddress(mSelector: UInt32(kCMIODevicePropertyDeviceIsRunningSomewhere),
                 mScope: UInt32(kCMIOObjectPropertyScopeGlobal), mElement: UInt32(kCMIOObjectPropertyElementMain))
             var value: UInt32 = 0, used: UInt32 = 0
             guard CMIOObjectGetPropertyData(pair.device, &address, 0, nil, 4, &used, &value) == 0, value == 0
                 else { throw Feedback("Camera in use, skipped") }
-            output = try CameraSink()
+            output = try CameraSink(destination: pair)
         }
         let failed: (String) -> Void = { [weak self] reason in
             DispatchQueue.main.async { self?.error = Feedback(reason) }
@@ -162,8 +162,9 @@ final class DuplexTest {
         window = swatch
         swatch.isReleasedWhenClosed = false
         swatch.orderFrontRegardless()
-        if output != nil {
+        if let output {
             let consumer = Process()
+            consumer.arguments = [output.destination.id]
             consumer.executableURL = URL(fileURLWithPath: CommandLine.arguments[0]).deletingLastPathComponent().appendingPathComponent("camera-reader")
             try consumer.run()
             subscriber = consumer

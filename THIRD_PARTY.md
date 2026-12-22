@@ -15,4 +15,6 @@
 
 SideLens Mic 基于 [BlackHole v0.7.1](https://github.com/ExistentialAudio/BlackHole/tree/e2b22aaaba4e507a097131704bf96dabc004d9cf)，采用 GPL v3。构建参数和上游源码包见 [Microphone/SOURCE.md](Microphone/SOURCE.md)。
 
-映伴通过 Core Media I/O 与已安装的 [OBS Virtual Camera](https://github.com/obsproject/obs-studio/tree/master/plugins/mac-virtualcam) 通信。OBS Studio 由使用者另行安装。
+SideLens Camera 是映伴自带的 macOS 相机扩展，源码在 `Camera/`。设计参考了 Apple 的 [Core Media I/O 相机扩展文档](https://developer.apple.com/documentation/coremediaio/creating-a-camera-extension-with-core-media-i-o) 和 [WWDC22 相机扩展讲解](https://developer.apple.com/videos/play/wwdc2022/10022/)，并调研了开源项目 [cameraextension](https://github.com/ldenoue/cameraextension) 和 [VirtualCamera4Mac](https://github.com/m96-chan/VirtualCamera4Mac)。扩展通过独立的写入流和读取流传递视频。
+
+映伴也可以向已安装的 [OBS Virtual Camera](https://github.com/obsproject/obs-studio/tree/master/plugins/mac-virtualcam) 输出视频。OBS Studio 为可选软件，单独安装。

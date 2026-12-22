@@ -17,6 +17,17 @@ case "$1" in
     if [[ -d dist/SideLens.app ]]; then mv dist/SideLens.app "$stage/previous.app"; fi
     mv "$stage/SideLens.app" dist/
     ;;
+  camera)
+    # The camera service runs under a separate macOS account.
+    umask 022
+    xcodebuild -project SideLens.xcodeproj -scheme SideLensCamera -configuration Release \
+      -destination "platform=macOS,arch=$(uname -m)" -derivedDataPath build/ReleaseCamera \
+      DEVELOPMENT_TEAM="${DEVELOPMENT_TEAM:?Set DEVELOPMENT_TEAM to your Apple Developer team ID}" \
+      CODE_SIGN_STYLE=Automatic ONLY_ACTIVE_ARCH=NO -allowProvisioningUpdates build
+    app="build/ReleaseCamera/Build/Products/Release/SideLens Camera.app"
+    codesign --verify --strict --deep "$app"
+    ditto -c -k --sequesterRsrc --keepParent "$app" dist/SideLens-Camera.zip
+    ;;
   phone)
     xcodebuild -project SideLens.xcodeproj -scheme SideLensMobile -configuration Release \
       -destination 'generic/platform=iOS' -derivedDataPath build/ReleasePhone \
@@ -27,7 +38,7 @@ case "$1" in
     unzip -tq dist/SideLens-iPhone-unsigned.ipa
     ;;
   *)
-    echo "Usage: Tools/Package.sh mac|phone" >&2
+    echo "Usage: Tools/Package.sh mac|camera|phone" >&2
     exit 2
     ;;
 esac

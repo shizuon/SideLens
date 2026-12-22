@@ -35,7 +35,7 @@
 	<key>LSApplicationCategoryType</key>
 	<string>public.app-category.utilities</string>
 	<key>NSCameraUsageDescription</key>
-	<string>把手机画面送到已启用的 OBS 虚拟摄像头。</string>
+	<string>把手机画面发送到你选择的虚拟摄像头。</string>
 	<key>NSScreenCaptureUsageDescription</key>
 	<string>仅在开启副屏时，把选中的 Mac 桌面发送到连接的设备。</string>
 	<key>CFBundleIconFile</key>

@@ -20,6 +20,7 @@ final class PhoneCapture: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate
     private var rotation: AVCaptureDevice.RotationCoordinator?
     private var observation: NSKeyValueObservation?
     private var front = true
+    private var mirrored = false
     private var observers: [NSObjectProtocol] = []
     private weak var link: Link?
     private var lastMeter = 0.0
@@ -97,8 +98,31 @@ final class PhoneCapture: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate
         queue.async { [self] in usbRate = rate }
     }
 
+    func setMirrored(_ enabled: Bool) {
+        queue.async { [self] in
+            mirrored = enabled
+            if let connection = video.connection(with: .video) {
+                applyMirror(to: connection)
+            }
+        }
+    }
+
+    private func applyMirror(to connection: AVCaptureConnection) {
+        guard connection.isVideoMirroringSupported else { return }
+        if connection.automaticallyAdjustsVideoMirroring {
+            connection.automaticallyAdjustsVideoMirroring = false
+        }
+        if connection.isVideoMirrored != mirrored {
+            connection.isVideoMirrored = mirrored
+        }
+    }
+
     func adjust(_ settings: LensSettings) {
         queue.async { [self] in
+            mirrored = settings.mirrored
+            if let connection = video.connection(with: .video) {
+                applyMirror(to: connection)
+            }
             guard let device = camera?.device else { return }
             do {
                 try device.lockForConfiguration()
@@ -129,7 +153,8 @@ final class PhoneCapture: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate
     private func reportLens(_ device: AVCaptureDevice, request: LensSettings) {
         let zoom = (Float(device.videoZoomFactor) * 10).rounded() / 10
         let bias = (device.exposureTargetBias * 10).rounded() / 10
-        onLens(request, LensSettings(zoom: zoom, exposure: bias, locked: device.exposureMode == .locked))
+        let actualMirrored = video.connection(with: .video)?.isVideoMirrored ?? mirrored
+        onLens(request, LensSettings(zoom: zoom, exposure: bias, locked: device.exposureMode == .locked, mirrored: actualMirrored))
     }
 
     func stop() {
@@ -160,6 +185,7 @@ final class PhoneCapture: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate
         usbGain = 1
         usbLimiter = true
         usbRate = nil
+        mirrored = false
         if session.isRunning { session.stopRunning() }
         session.beginConfiguration()
         removeCamera()
@@ -235,8 +261,11 @@ final class PhoneCapture: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate
             throw error
         }
         video.videoSettings = [kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_420YpCbCr8BiPlanarFullRange]
-        if let connection = video.connection(with: .video), connection.isVideoStabilizationSupported {
-            connection.preferredVideoStabilizationMode = .off
+        if let connection = video.connection(with: .video) {
+            if connection.isVideoStabilizationSupported {
+                connection.preferredVideoStabilizationMode = .off
+            }
+            applyMirror(to: connection)
         }
         camera = next
         self.front = front
@@ -246,8 +275,11 @@ final class PhoneCapture: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate
             [weak self] coordinator, _ in
             let angle = coordinator.videoRotationAngleForHorizonLevelCapture
             self?.queue.async { [weak self] in
-                guard let connection = self?.video.connection(with: .video), connection.isVideoRotationAngleSupported(angle) else { return }
-                connection.videoRotationAngle = angle
+                guard let self, let connection = self.video.connection(with: .video) else { return }
+                if connection.isVideoRotationAngleSupported(angle) {
+                    connection.videoRotationAngle = angle
+                }
+                self.applyMirror(to: connection)
             }
         }
         compressor?.invalidate()

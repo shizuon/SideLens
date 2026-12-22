@@ -287,7 +287,6 @@ private struct PhoneHome: View {
         let center = inset ? insetCenter(size: frame, content: content) :
             CGPoint(x: content.width / 2 + offset.width, y: content.height / 2 + offset.height)
         return VideoPreview(surface: camera ? phone.preview : phone.monitor, fill: camera && !inset && fillScreen)
-            .scaleEffect(x: camera && phone.front ? -1 : 1, y: 1)
             .frame(width: frame.width, height: frame.height)
             .clipShape(RoundedRectangle(cornerRadius: inset ? 13 : 0))
             .overlay(RoundedRectangle(cornerRadius: 13).stroke(.white.opacity(inset ? 0.3 : 0)))
@@ -384,6 +383,9 @@ private struct PhoneHome: View {
                 Slider(value: settings.exposure, in: -2...2, step: 0.1).accessibilityLabel("曝光补偿")
                 Text("\(phone.lens.exposure, specifier: "%+.1f")").frame(width: 48)
             }
+            Toggle("镜像翻转", isOn: settings.mirrored)
+                .font(.system(size: 14))
+                .tint(Ink.ice)
         }
         .monospacedDigit().font(.system(size: 13)).padding(16).frame(maxWidth: 360)
         .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 20))

@@ -188,7 +188,7 @@
 "结束连接" = "Disconnect";
 "编码格式异常" = "Unexpected encoding format.";
 "缩放" = "Zoom";
-"缩放、曝光补偿与对焦锁定" = "Adjust zoom, exposure, and focus lock";
+"缩放、曝光、镜像与对焦锁定" = "Adjust zoom, exposure, mirror, and focus lock";
 "翻转" = "Flip";
 "虚拟麦克风格式不可用" = "The virtual mic format is unavailable.";
 "视频帧格式无效" = "Invalid video frame format.";
@@ -267,6 +267,7 @@
 "锁定对焦和曝光" = "Lock Focus & Exposure";
 "镜像" = "Mirror";
 "镜像来源" = "Mirror";
+"镜像翻转" = "Mirror Video";
 "镜头" = "Lens";
 "镜头没有可用的 1080p 或 720p 视频格式" = "This lens has no available 1080p or 720p format.";
 "镜头设置" = "Camera Controls";

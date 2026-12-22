@@ -86,8 +86,24 @@ struct LensSettings: Codable, Equatable {
     var zoom: Float = 1
     var exposure: Float = 0
     var locked = false
+    var mirrored = false
 
     var valid: Bool { (1...3).contains(zoom) && (-2...2).contains(exposure) }
+
+    init(zoom: Float = 1, exposure: Float = 0, locked: Bool = false, mirrored: Bool = false) {
+        self.zoom = zoom
+        self.exposure = exposure
+        self.locked = locked
+        self.mirrored = mirrored
+    }
+
+    init(from decoder: Decoder) throws {
+        let values = try decoder.container(keyedBy: CodingKeys.self)
+        zoom = try values.decode(Float.self, forKey: .zoom)
+        exposure = try values.decode(Float.self, forKey: .exposure)
+        locked = try values.decode(Bool.self, forKey: .locked)
+        mirrored = try values.decodeIfPresent(Bool.self, forKey: .mirrored) ?? false
+    }
 }
 
 enum Message: Codable {

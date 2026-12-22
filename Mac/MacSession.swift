@@ -36,7 +36,7 @@ final class MacSession: ObservableObject {
     }
     @Published var enterCode = false
     @Published private(set) var directAccess = false
-    @Published private(set) var lens = LensSettings()
+    @Published private(set) var lens = LensSettings(mirrored: UserDefaults.standard.bool(forKey: "cameraMirrored"))
     @Published private(set) var devices: [Device] = []
     @Published private(set) var busy = false
     @Published private(set) var connected = false
@@ -473,6 +473,9 @@ final class MacSession: ObservableObject {
             busy = false
             connected = true
             code = ""
+            let mirrored = UserDefaults.standard.bool(forKey: "cameraMirrored")
+            lens = LensSettings(mirrored: mirrored)
+            if mirrored { link?.send(.lens(lens)) }
             refreshOutputs()
             startScreen()
         case .directAccess(let allowed) where connected:
@@ -483,7 +486,10 @@ final class MacSession: ObservableObject {
         case .microphoneLevel(let value) where connected && (0...1).contains(value):
             if microphone && usesUSBMicrophone { micMeter.level = value }
         case .lens(let settings) where connected && settings.valid:
-            if camera { lens = settings }
+            if camera {
+                lens = settings
+                UserDefaults.standard.set(settings.mirrored, forKey: "cameraMirrored")
+            }
         case .capabilities(let next) where connected && next.valid:
             let changed = settings.constrained(to: capabilities) != settings.constrained(to: next) || capabilities.hevc != next.hevc
             capabilities = next
@@ -518,7 +524,9 @@ final class MacSession: ObservableObject {
     private func updateSensors(camera: Bool, microphone: Bool, front: Bool) {
         clearRequest()
         if message == Self.confirmationTimeout { message = "" }
-        if !camera || self.front != front { lens = LensSettings() }
+        if !camera || self.front != front {
+            lens = LensSettings(mirrored: UserDefaults.standard.bool(forKey: "cameraMirrored"))
+        }
         self.front = front
         let needsOutput = (!self.camera && camera) || (!self.microphone && microphone)
         if self.camera && !camera {
@@ -570,7 +578,15 @@ final class MacSession: ObservableObject {
     func setLens(_ settings: LensSettings) {
         guard camera else { return }
         lens = settings
+        UserDefaults.standard.set(settings.mirrored, forKey: "cameraMirrored")
         link?.send(.lens(settings))
+    }
+
+    func toggleMirror() {
+        guard camera else { return }
+        var next = lens
+        next.mirrored.toggle()
+        setLens(next)
     }
 
     func startScreen() {

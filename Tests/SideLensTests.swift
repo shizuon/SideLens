@@ -23,13 +23,19 @@ final class SideLensTests: XCTestCase {
     }
 
     func testLensAndGainControls() throws {
-        let lens = LensSettings(zoom: 3, exposure: -2, locked: true)
+        let lens = LensSettings(zoom: 3, exposure: -2, locked: true, mirrored: true)
         let data = try JSONEncoder().encode(Message.lens(lens))
         guard case .lens(let settings) = try JSONDecoder().decode(Message.self, from: data) else {
             return XCTFail("Missing lens state")
         }
         XCTAssertEqual(settings, lens)
+        XCTAssertTrue(settings.mirrored)
         XCTAssertTrue(settings.valid)
+        let legacy = Data(#"{"lens":{"_0":{"zoom":1.5,"exposure":0.5,"locked":true}}}"#.utf8)
+        guard case .lens(let decoded) = try JSONDecoder().decode(Message.self, from: legacy) else {
+            return XCTFail("Legacy lens message failed to decode")
+        }
+        XCTAssertEqual(decoded, LensSettings(zoom: 1.5, exposure: 0.5, locked: true, mirrored: false))
         XCTAssertFalse(LensSettings(zoom: 3.1).valid)
         XCTAssertFalse(LensSettings(exposure: -2.1).valid)
         let pcm = [Int16](repeating: 8192, count: 960).withUnsafeBytes { Data($0) }

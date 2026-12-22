@@ -77,11 +77,10 @@ private final class CallPicture: AVPictureInPictureVideoCallViewController {
 
     required init?(coder: NSCoder) { fatalError("Use init(layout:)") }
 
-    func update(hasDesktop: Bool, hasCamera: Bool, front: Bool, microphone: Bool) {
+    func update(hasDesktop: Bool, hasCamera: Bool, microphone: Bool) {
         cameraMain = hasCamera && (!hasDesktop || layout.cameraPrimary)
         camera.isHidden = !hasCamera || (!cameraMain && !layout.showInset)
         desktop.isHidden = !hasDesktop || (cameraMain && !layout.showInset)
-        camera.transform = CGAffineTransform(scaleX: front ? -1 : 1, y: 1)
         camera.display.videoGravity = cameraMain && layout.fillCamera ? .resizeAspectFill : .resizeAspect
         mic.isHidden = !microphone
         view.sendSubviewToBack(cameraMain ? camera : desktop)
@@ -127,7 +126,7 @@ final class StreamPicture: NSObject, @MainActor AVPictureInPictureControllerDele
     var supportsCapture: Bool { call != nil }
     var needsCameraPreview: Bool { call?.camera.isHidden == true && call?.layout.showInset == true }
 
-    func start(desktop: VideoSurface, preview: VideoSurface, layout: FloatingLayout, front: Bool,
+    func start(desktop: VideoSurface, preview: VideoSurface, layout: FloatingLayout,
                microphone: Bool, allowCapture: Bool) {
         let cameraMain = preview.image != nil && (desktop.image == nil || layout.cameraPrimary)
         guard Self.supported, let anchor = (cameraMain ? preview : desktop).pictureSource, anchor.window != nil else {
@@ -139,7 +138,7 @@ final class StreamPicture: NSObject, @MainActor AVPictureInPictureControllerDele
             let content = CallPicture(layout: layout)
             if let image = desktop.image { content.desktop.show(image) }
             if let image = preview.image { content.camera.show(image) }
-            content.update(hasDesktop: desktop.image != nil, hasCamera: preview.image != nil, front: front, microphone: microphone)
+            content.update(hasDesktop: desktop.image != nil, hasCamera: preview.image != nil, microphone: microphone)
             call = content
             source = .init(activeVideoCallSourceView: anchor, contentViewController: content)
         } else if let image = desktop.image {
@@ -180,7 +179,7 @@ final class StreamPicture: NSObject, @MainActor AVPictureInPictureControllerDele
         }
     }
 
-    func update(desktop: VideoSurface, preview: VideoSurface, front: Bool, microphone: Bool, layout: FloatingLayout) {
+    func update(desktop: VideoSurface, preview: VideoSurface, microphone: Bool, layout: FloatingLayout) {
         guard controller != nil else { return }
         guard desktop.image != nil || preview.image != nil else { stop(); return }
         guard let call else {
@@ -190,7 +189,7 @@ final class StreamPicture: NSObject, @MainActor AVPictureInPictureControllerDele
         call.layout = layout
         if desktop.image == nil { call.desktop.clear() }
         if preview.image == nil { call.camera.clear() }
-        call.update(hasDesktop: desktop.image != nil, hasCamera: preview.image != nil, front: front, microphone: microphone)
+        call.update(hasDesktop: desktop.image != nil, hasCamera: preview.image != nil, microphone: microphone)
     }
 
     func desktopFrame(_ frame: CVPixelBuffer) -> Bool {

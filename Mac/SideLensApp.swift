@@ -233,10 +233,28 @@ private struct MacHome: View {
                     .frame(height: 195)
                     .background(.black).clipShape(RoundedRectangle(cornerRadius: 15))
                     .overlay(alignment: .bottomTrailing) {
-                        Button { session.flip() } label: {
-                            Image(systemName: "camera.rotate").frame(width: 32, height: 32)
-                                .background(.black.opacity(0.6), in: Circle())
-                        }.buttonStyle(.plain).help("切换前后镜头").padding(10)
+                        HStack(spacing: 8) {
+                            Button { session.toggleMirror() } label: {
+                                Image(systemName: session.lens.mirrored
+                                      ? "arrow.left.and.right.righttriangle.left.righttriangle.right.fill"
+                                      : "arrow.left.and.right.righttriangle.left.righttriangle.right")
+                                    .foregroundStyle(session.lens.mirrored ? Ink.ice : .white)
+                                    .frame(width: 32, height: 32)
+                                    .background(session.lens.mirrored
+                                                ? Color(red: 0.09, green: 0.17, blue: 0.24).opacity(0.88)
+                                                : .black.opacity(0.6), in: Circle())
+                                    .overlay(Circle().stroke(session.lens.mirrored ? Ink.ice.opacity(0.5) : .clear))
+                            }
+                            .buttonStyle(.plain)
+                            .help("镜像翻转")
+                            .accessibilityLabel("镜像翻转")
+                            .accessibilityValue(session.lens.mirrored ? String(localized: "开启") : String(localized: "关闭"))
+                            .accessibilityAddTraits(session.lens.mirrored ? .isSelected : [])
+                            Button { session.flip() } label: {
+                                Image(systemName: "camera.rotate").frame(width: 32, height: 32)
+                                    .background(.black.opacity(0.6), in: Circle())
+                            }.buttonStyle(.plain).help("切换前后镜头").accessibilityLabel("切换前后镜头")
+                        }.padding(10)
                     }
             }
         }
@@ -285,7 +303,7 @@ private struct MacHome: View {
                         .foregroundStyle(session.camera ? Ink.ice : Ink.muted)
                         .frame(width: 22, height: 25).contentShape(Rectangle())
                 }.buttonStyle(.plain).disabled(!session.camera)
-                    .help("缩放、曝光补偿与对焦锁定").accessibilityLabel("镜头设置")
+                    .help("缩放、曝光、镜像与对焦锁定").accessibilityLabel("镜头设置")
                     .popover(isPresented: $adjustCamera) { lensSettings }
             }
             rule
@@ -406,6 +424,8 @@ private struct MacHome: View {
             }
             Toggle("锁定对焦和曝光", isOn: lens.locked).toggleStyle(.switch)
                 .accessibilityLabel("锁定对焦和曝光")
+            Toggle("镜像翻转", isOn: lens.mirrored).toggleStyle(.switch)
+                .accessibilityLabel("镜像翻转")
         }.monospacedDigit().padding(20).frame(width: 362)
     }
 

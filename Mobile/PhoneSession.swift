@@ -99,9 +99,12 @@ final class PhoneSession: ObservableObject {
                 self.mic = mic
                 self.usbAudio = usb
                 self.front = front
-                if !camera { self.preview.flush() }
+                if !camera {
+                    self.preview.flush()
+                    self.lens = LensSettings(mirrored: self.lens.mirrored)
+                }
                 if !mic { self.level = 0 }
-                if changedLens { self.resetLens() }
+                if changedLens { self.resetLens(keepingMirror: true) }
                 self.updatePicture()
                 self.report()
             }
@@ -173,7 +176,7 @@ final class PhoneSession: ObservableObject {
                     return
                 }
                 self.picture.start(desktop: self.monitor, preview: self.preview, layout: self.layout,
-                                   front: self.front, microphone: self.mic, allowCapture: self.directAccess)
+                                   microphone: self.mic, allowCapture: self.directAccess)
                 if self.camera && !self.cameraSession.supportsMultitaskingCamera {
                     self.error = String(localized: "这台 iPhone 暂不支持画中画相机，切到其他应用时相机可能暂停")
                 }
@@ -187,7 +190,7 @@ final class PhoneSession: ObservableObject {
     }
 
     private func updatePicture() {
-        picture.update(desktop: monitor, preview: preview, front: front, microphone: mic, layout: layout)
+        picture.update(desktop: monitor, preview: preview, microphone: mic, layout: layout)
     }
 
     func updateSize(_ pixels: CGSize) {
@@ -384,7 +387,12 @@ final class PhoneSession: ObservableObject {
             else if directAccess { toggle(sensor) }
             else { confirm = sensor }
         case .lens(let next) where next.valid:
-            if camera { setLens(next) }
+            if camera {
+                setLens(next)
+            } else {
+                lens.mirrored = next.mirrored
+                cameraSession.setMirrored(next.mirrored)
+            }
         case .microphoneRate(let rate) where transport == .usb && (8000...192000).contains(rate):
             cameraSession.setUSBRate(rate)
         case .microphoneGain(let gain, let limiter) where transport == .usb && Sound.gainRange.contains(gain):
@@ -457,7 +465,9 @@ final class PhoneSession: ObservableObject {
 
     func flip() { if camera { cameraSession.flip() } }
 
-    func resetLens() { setLens(LensSettings()) }
+    func resetLens(keepingMirror: Bool = false) {
+        setLens(LensSettings(mirrored: keepingMirror ? lens.mirrored : false))
+    }
 
     func setLens(_ next: LensSettings) {
         guard camera else { return }

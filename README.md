@@ -96,6 +96,12 @@ Mac 的「副屏设置」在 Wi-Fi 模式提供可选的「无线流畅模式」
 
 当前开发签名版在 AVKit 确认画中画启动后，通过 UIKit 的非公开方法 `UIApplication.suspend` 返回主屏幕。此方法可能随 iOS 版本变化，面向 App Store 发布前需移除。画中画启动失败时，映伴保留全屏界面并显示原因。
 
+### 免费开发者账号可以使用哪些功能
+
+- **iPhone** 在 Xcode 选择个人团队即可构建副屏、摄像头、画中画、后台音视频和 USB 直连收音。个人团队的描述文件有效期为 7 天，到期后需重新签名安装。详见苹果的[开发者账号说明](https://developer.apple.com/help/account/basics/about-your-developer-account/)和 [iOS 权限表](https://developer.apple.com/help/account/reference/supported-capabilities-ios/)。
+- **Mac 主程序和无线助手** 可以用免费团队的同一 Apple Development 身份签名。使用无线助手时请选择 Release 构建。
+- **独立摄像头** 自行构建并安装 SideLens Camera 需要付费开发团队的[系统扩展权限](https://developer.apple.com/help/account/reference/supported-capabilities-macos/)。仅使用 Mac 上已安装的兼容虚拟摄像头时，无需重新签名。
+
 ### 打包和验证
 
 - 运行 `Tools/Package.sh mac` 生成通用 Mac 应用与 ZIP。默认本地临时签名。要使用无线助手，设定 `SIGN_IDENTITY` 为有效的 Apple 开发签名身份，让应用和助手使用相同团队的 Release 签名。

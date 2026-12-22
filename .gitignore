@@ -1,0 +1,12 @@
+.work/
+build/
+dist/
+DerivedData/
+xcuserdata/
+*.xcuserstate
+.DS_Store
+*.mobileprovision
+*.provisionprofile
+*.p12
+*.p8
+*.ipa

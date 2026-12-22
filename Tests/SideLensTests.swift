@@ -1,0 +1,136 @@
+import XCTest
+import AVFoundation
+import Network
+@testable import SideLens
+
+final class SideLensTests: XCTestCase {
+    func testNativeLandscapeAndPortraitMatchThe14ProMax() {
+        var settings = DesktopOptions()
+        XCTAssertEqual(settings.desktop(for: Panel(width: 2796, height: 1290)), Panel(width: 1398, height: 644))
+        XCTAssertEqual(settings.desktop(for: Panel(width: 1290, height: 2796)), Panel(width: 644, height: 1398))
+        settings.largeText = true
+        XCTAssertEqual(settings.desktop(for: Panel(width: 2796, height: 1290)), Panel(width: 1118, height: 516))
+        let mirrored = DesktopOptions.fit(width: 4096, height: 2304, inside: Panel(width: 2796, height: 1290))
+        XCTAssertEqual(mirrored, Panel(width: 2292, height: 1290))
+    }
+
+    func testOnlyLoopbackIsAcceptedAsUSB() {
+        let port = NWEndpoint.Port(rawValue: Transport.usbPort)!
+        XCTAssertTrue(Transport.isWiredPeer(.hostPort(host: .ipv4(.loopback), port: port)))
+        XCTAssertTrue(Transport.isWiredPeer(.hostPort(host: .ipv6(.loopback), port: port)))
+        XCTAssertTrue(Transport.isWiredPeer(.hostPort(host: "::ffff:127.0.0.1", port: port)))
+        XCTAssertFalse(Transport.isWiredPeer(.hostPort(host: "192.168.2.2", port: port)))
+        XCTAssertFalse(Transport.isWiredPeer(.hostPort(host: "fe80::1234", port: port)))
+        XCTAssertNil(Usbmux.device(fromProperties: ["DeviceID": 1, "ConnectionType": "Network"]))
+        XCTAssertEqual(Usbmux.device(fromProperties: ["DeviceID": 5, "ConnectionType": "USB"])?.deviceID, 5)
+    }
+
+    func testFramingRejectsBadNetworkSizes() {
+        XCTAssertFalse(Link.Kind.sound.accepts(127))
+        XCTAssertFalse(Link.Kind.video.accepts(9_000_000))
+        XCTAssertFalse(Link.Kind.message.accepts(0))
+        XCTAssertFalse(Link.Kind.videoAck.accepts(1))
+        XCTAssertTrue(Link.Kind.sound.accepts(960))
+        var bad = Data()
+        bad.appendBig(200)
+        bad.append(Data(repeating: 0, count: 50))
+        XCTAssertThrowsError(try VideoReader().sample(bad))
+    }
+
+    func testAudioPrimeUnderflowAndBoundedLatency() {
+        let input = SoundBuffer()
+        var stereo = [Float](repeating: -1, count: 960)
+        let chunk: [Int16] = Array(repeating: 8192, count: 480)
+        let pcm = chunk.withUnsafeBytes { Data($0) }
+        input.append(pcm, gain: 1)
+        input.render(&stereo, frames: 480)
+        XCTAssertEqual(stereo, [Float](repeating: 0, count: 960))
+        input.append(pcm, gain: 2)
+        input.render(&stereo, frames: 480)
+        XCTAssertEqual(stereo, [Float](repeating: 0.25, count: 960))
+        input.render(&stereo, frames: 480)
+        XCTAssertEqual(stereo, [Float](repeating: 0.5, count: 960))
+        input.render(&stereo, frames: 480)
+        XCTAssertEqual(stereo, [Float](repeating: 0, count: 960))
+        for _ in 0..<12 { input.append(pcm, gain: 1) }
+        for _ in 0..<10 {
+            input.render(&stereo, frames: 480)
+            XCTAssertEqual(stereo[0], 0.25)
+        }
+        input.render(&stereo, frames: 480)
+        XCTAssertEqual(stereo[0], 0)
+    }
+
+    func testAudioRouteResamplingAndMeter() throws {
+        let converter = PCMConverter()
+        for rate in [48_000.0, 44_100.0] {
+            let format = try XCTUnwrap(AVAudioFormat(standardFormatWithSampleRate: rate, channels: 1))
+            let count = Int(rate / 100)
+            let audio = try XCTUnwrap(AVAudioPCMBuffer(pcmFormat: format, frameCapacity: AVAudioFrameCount(count)))
+            audio.frameLength = AVAudioFrameCount(count)
+            for i in 0..<count { audio.floatChannelData![0][i] = 0.25 }
+            var description: CMAudioFormatDescription?
+            XCTAssertEqual(CMAudioFormatDescriptionCreate(allocator: nil, asbd: format.streamDescription,
+                layoutSize: 0, layout: nil, magicCookieSize: 0, magicCookie: nil, extensions: nil,
+                formatDescriptionOut: &description), noErr)
+            let stream = try XCTUnwrap(description)
+            var sample: CMSampleBuffer?
+            var timing = CMSampleTimingInfo(duration: CMTime(value: 1, timescale: Int32(rate)),
+                presentationTimeStamp: .zero, decodeTimeStamp: .invalid)
+            XCTAssertEqual(CMSampleBufferCreate(allocator: nil, dataBuffer: nil, dataReady: false,
+                makeDataReadyCallback: nil, refcon: nil, formatDescription: stream, sampleCount: count,
+                sampleTimingEntryCount: 1, sampleTimingArray: &timing, sampleSizeEntryCount: 0,
+                sampleSizeArray: nil, sampleBufferOut: &sample), noErr)
+            let captured = try XCTUnwrap(sample)
+            XCTAssertEqual(CMSampleBufferSetDataBufferFromAudioBufferList(captured,
+                blockBufferAllocator: nil, blockBufferMemoryAllocator: nil, flags: 0, bufferList: audio.audioBufferList), noErr)
+            CMSampleBufferSetDataReady(captured)
+            var pcm = Data()
+            for _ in 0..<10 { pcm.append(try converter.convert(captured)) }
+            XCTAssertEqual(pcm.count / 2, 4800, accuracy: 50)
+            XCTAssertEqual(Sound.peak(pcm), 0.5, accuracy: 0.06)
+        }
+    }
+
+    func testBackpressureDoesNotBuildUpOrLoseCapacity() {
+        let frames = FrameWindow(2)
+        XCTAssertTrue(frames.reserve())
+        XCTAssertTrue(frames.reserve())
+        XCTAssertFalse(frames.reserve())
+        frames.release()
+        XCTAssertTrue(frames.reserve())
+        XCTAssertFalse(frames.reserve())
+        frames.release()
+        frames.release()
+        XCTAssertTrue(frames.reserve())
+    }
+
+    func testWrongPairingCodeNeverStartsMedia() async throws {
+        let params = Transport.wifi.parameters(code: "87654321")
+        params.requiredInterfaceType = .loopback
+        let listener = try NWListener(using: params, on: .any)
+        defer { listener.cancel() }
+        let rejected = expectation(description: "Peer must reject mismatched TLS pairing codes")
+        let ready = expectation(description: "Listener active")
+        let peers = Connections()
+        listener.newConnectionHandler = { client in
+            peers.inbound = client
+            client.start(queue: .main)
+        }
+        listener.stateUpdateHandler = { state in if case .ready = state { ready.fulfill() } }
+        listener.start(queue: .main)
+        await fulfillment(of: [ready], timeout: 4)
+        let port = try XCTUnwrap(listener.port)
+        let link = Link(NWConnection(host: .ipv4(.loopback), port: port,
+                                     using: Transport.wifi.parameters(code: "12345678")))
+        link.onReady = { XCTFail("Mismatched code accepted") }
+        link.onClose = { _ in rejected.fulfill() }
+        await MainActor.run { link.start() }
+        await fulfillment(of: [rejected], timeout: 5)
+        await MainActor.run { link.close(); peers.inbound?.cancel() }
+    }
+}
+
+private final class Connections {
+    var inbound: NWConnection?
+}

@@ -1,0 +1,883 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 77;
+	objects = {
+
+/* Begin PBXBuildFile section */
+		06A25CFF3FC40B83EE61CDC0 /* Link.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB37B0CEF63869BC92239142 /* Link.swift */; };
+		0A226ECDCA1E688E1CB21C93 /* StreamingTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0DD2FC3011A92A194A258DAE /* StreamingTests.swift */; };
+		0AD4D9E91819C01AFFBEFCB9 /* PairingTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D8A81E85A733ABD9AD15325B /* PairingTests.swift */; };
+		0F75D8421F07378E2DDF5ED5 /* PanelRateHold.swift in Sources */ = {isa = PBXBuildFile; fileRef = 179BB00338CD1397FCCDF060 /* PanelRateHold.swift */; };
+		14EF20748DE3A0DF26267582 /* Mac.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = BEB54DEBAD5322B5F34EC623 /* Mac.xcassets */; };
+		197022369DB4390E4E3A421B /* Sound.swift in Sources */ = {isa = PBXBuildFile; fileRef = 95B85FE1EBBBD6BF9BD12B01 /* Sound.swift */; };
+		19794744954AF2FD5492B6B3 /* MacSession.swift in Sources */ = {isa = PBXBuildFile; fileRef = 31F855E4FA753FE34C10FDAA /* MacSession.swift */; };
+		1D9131C03983DD8F7419CCBC /* LANTransport.swift in Sources */ = {isa = PBXBuildFile; fileRef = C19DA9AAE579F7950DD30310 /* LANTransport.swift */; };
+		23C7B8588CFC121E8C3720E9 /* VideoSurface.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6284DCEF13E0ABE6DFB18864 /* VideoSurface.swift */; };
+		2A99A649D03B1B8AB2CB87F7 /* Design.swift in Sources */ = {isa = PBXBuildFile; fileRef = E2E72E8A594606FA5E6EB63B /* Design.swift */; };
+		33A096511D84DFD70473D59F /* Design.swift in Sources */ = {isa = PBXBuildFile; fileRef = E2E72E8A594606FA5E6EB63B /* Design.swift */; };
+		38477FB540BE0210A3C400A4 /* SideLensTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 501A9B71FF37B31D15C9323E /* SideLensTests.swift */; };
+		3BF2003AFB4A29BF6F8392C5 /* local.sidelens.mac.awdl.plist in CopyFiles */ = {isa = PBXBuildFile; fileRef = 910C13E7538C3FF8398A70E3 /* local.sidelens.mac.awdl.plist */; };
+		3E67B0C59CDB0C4BDF041480 /* WirelessSmoothMode.swift in Sources */ = {isa = PBXBuildFile; fileRef = D1B9F343CD40DB88EE1A9AB7 /* WirelessSmoothMode.swift */; };
+		4F37C2D5B18ABA6032A72EF0 /* Link.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB37B0CEF63869BC92239142 /* Link.swift */; };
+		56C351CDA0DF83F8317D3178 /* VideoSurface.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6284DCEF13E0ABE6DFB18864 /* VideoSurface.swift */; };
+		56FAE72D8C1954DC25003A51 /* Capture.swift in Sources */ = {isa = PBXBuildFile; fileRef = 536C8C64A2EFA9D230723EEA /* Capture.swift */; };
+		57B12B7A318B37ED42D06FE0 /* CameraSink.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2F787D57252D12DC381F9939 /* CameraSink.swift */; };
+		665BF1F944C61ADDAEE35877 /* Display.swift in Sources */ = {isa = PBXBuildFile; fileRef = 10B4B3ED3E6D5616C2EB7AFE /* Display.swift */; };
+		6C85AFD13FC12458AE2D9044 /* PCMConverter.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9B01E5E8A8E667B803236934 /* PCMConverter.swift */; };
+		6F20526109484EBE912EAB74 /* Microphone.swift in Sources */ = {isa = PBXBuildFile; fileRef = 17B49506A14ADECCBF73FADF /* Microphone.swift */; };
+		718B0282F64949A16DCDCCF0 /* PhoneSession.swift in Sources */ = {isa = PBXBuildFile; fileRef = E7651D8A1B13EB4201A12234 /* PhoneSession.swift */; };
+		76361D93D1EA873A42DE7ECC /* Mobile.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = D1BA18B28879179BF7AB51B2 /* Mobile.xcassets */; };
+		7653A82F57CCB70BB762FF99 /* Sound.swift in Sources */ = {isa = PBXBuildFile; fileRef = 95B85FE1EBBBD6BF9BD12B01 /* Sound.swift */; };
+		76611A2B0B0F8B9265D0493C /* main.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7C744AAFB125EB7694A0D807 /* main.swift */; };
+		7CAE9D232CA530410C2B995D /* VideoRecoveryTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = ADB66BEE34794CA0CAEC60FB /* VideoRecoveryTests.swift */; };
+		854BD143C0EADBAC4378423E /* Controller.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8BABC456CA5C755B1A25909F /* Controller.swift */; };
+		85B4F028E780C5A330DBF206 /* VideoFlow.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3800F932E296B2ECB2DD04DE /* VideoFlow.swift */; };
+		88A76D522DFD19574377B977 /* WirelessSmoothModeTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5AA6986272BA3BCB13A3A230 /* WirelessSmoothModeTests.swift */; };
+		967AD7BCFF84545316420BB7 /* Controller.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8BABC456CA5C755B1A25909F /* Controller.swift */; };
+		A149681C1AFEE352FAE8345C /* PCMConverter.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9B01E5E8A8E667B803236934 /* PCMConverter.swift */; };
+		A8DC8FBB9E12DF8A72A19014 /* USB.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5FC10AC740FB86F63AA420E4 /* USB.swift */; };
+		BDEA9382706FBC43A14A64AD /* SideLensApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 91ED78E5A647578913FA235D /* SideLensApp.swift */; };
+		CA608ABFBCD521E1864E141E /* SideLensAWDL in Embed Dependencies */ = {isa = PBXBuildFile; fileRef = 391EC3D0B6D476FA66502EFA /* SideLensAWDL */; settings = {ATTRIBUTES = (CodeSignOnCopy, RemoveHeadersOnCopy, ); }; };
+		D1D91B562F4912BF4095B272 /* LANTransport.swift in Sources */ = {isa = PBXBuildFile; fileRef = C19DA9AAE579F7950DD30310 /* LANTransport.swift */; };
+		D2730A54205C1268BCBA336D /* Service.swift in Sources */ = {isa = PBXBuildFile; fileRef = 66B4771D05E852528800D37C /* Service.swift */; };
+		DD837C9DD7835B89B1FCCCB5 /* Video.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0B22EDB0AF55F94CDEC68E01 /* Video.swift */; };
+		E78733EF50C7D73C67ED9575 /* SideLensMobile.swift in Sources */ = {isa = PBXBuildFile; fileRef = C703F93347AE1C16447BAE7B /* SideLensMobile.swift */; };
+		EBC23AF98FAE6CB5BDFE6755 /* PanelRateHold.swift in Sources */ = {isa = PBXBuildFile; fileRef = 179BB00338CD1397FCCDF060 /* PanelRateHold.swift */; };
+		ED0817C784CC22943A71013A /* Service.swift in Sources */ = {isa = PBXBuildFile; fileRef = 66B4771D05E852528800D37C /* Service.swift */; };
+		ED964BC1E83186DDE10A3395 /* Video.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0B22EDB0AF55F94CDEC68E01 /* Video.swift */; };
+		EF72C5FEB780695A976EB94D /* VideoFlow.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3800F932E296B2ECB2DD04DE /* VideoFlow.swift */; };
+		F648CE401DDD062D3003A1AB /* Service.swift in Sources */ = {isa = PBXBuildFile; fileRef = 66B4771D05E852528800D37C /* Service.swift */; };
+/* End PBXBuildFile section */
+
+/* Begin PBXContainerItemProxy section */
+		0B56303339BCC4BF16120F76 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 73BD3EA826E6E6567B0FAE2A /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = EB30A342E85CC065D25E3D9E;
+			remoteInfo = SideLensMobile;
+		};
+		CAD17E979269C49C044EC824 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 73BD3EA826E6E6567B0FAE2A /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = B7DD503F2F88CE9B17551B55;
+			remoteInfo = SideLens;
+		};
+		E1B4DD06642ECA9A92E496A5 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 73BD3EA826E6E6567B0FAE2A /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = BB9F82B561CCEA8C7FED5D7F;
+			remoteInfo = SideLensAWDL;
+		};
+/* End PBXContainerItemProxy section */
+
+/* Begin PBXCopyFilesBuildPhase section */
+		3B0C850500002F72DA8EE980 /* CopyFiles */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = Contents/Library/LaunchDaemons;
+			dstSubfolderSpec = 1;
+			files = (
+				3BF2003AFB4A29BF6F8392C5 /* local.sidelens.mac.awdl.plist in CopyFiles */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		9131C1B78C218C02F5A02069 /* Embed Dependencies */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = "";
+			dstSubfolderSpec = 6;
+			files = (
+				CA608ABFBCD521E1864E141E /* SideLensAWDL in Embed Dependencies */,
+			);
+			name = "Embed Dependencies";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXCopyFilesBuildPhase section */
+
+/* Begin PBXFileReference section */
+		0B22EDB0AF55F94CDEC68E01 /* Video.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Video.swift; sourceTree = "<group>"; };
+		0DD2FC3011A92A194A258DAE /* StreamingTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StreamingTests.swift; sourceTree = "<group>"; };
+		0E447844968A5AE9BFE7F290 /* PairingTests.xctest */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.cfbundle; path = PairingTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		10B4B3ED3E6D5616C2EB7AFE /* Display.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Display.swift; sourceTree = "<group>"; };
+		179BB00338CD1397FCCDF060 /* PanelRateHold.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PanelRateHold.swift; sourceTree = "<group>"; };
+		17B49506A14ADECCBF73FADF /* Microphone.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Microphone.swift; sourceTree = "<group>"; };
+		2F787D57252D12DC381F9939 /* CameraSink.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CameraSink.swift; sourceTree = "<group>"; };
+		31F855E4FA753FE34C10FDAA /* MacSession.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MacSession.swift; sourceTree = "<group>"; };
+		3800F932E296B2ECB2DD04DE /* VideoFlow.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VideoFlow.swift; sourceTree = "<group>"; };
+		391EC3D0B6D476FA66502EFA /* SideLensAWDL */ = {isa = PBXFileReference; includeInIndex = 0; path = SideLensAWDL; sourceTree = BUILT_PRODUCTS_DIR; };
+		501A9B71FF37B31D15C9323E /* SideLensTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SideLensTests.swift; sourceTree = "<group>"; };
+		536C8C64A2EFA9D230723EEA /* Capture.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Capture.swift; sourceTree = "<group>"; };
+		5AA6986272BA3BCB13A3A230 /* WirelessSmoothModeTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WirelessSmoothModeTests.swift; sourceTree = "<group>"; };
+		5FC10AC740FB86F63AA420E4 /* USB.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = USB.swift; sourceTree = "<group>"; };
+		6284DCEF13E0ABE6DFB18864 /* VideoSurface.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VideoSurface.swift; sourceTree = "<group>"; };
+		66B4771D05E852528800D37C /* Service.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Service.swift; sourceTree = "<group>"; };
+		6D2DCFFAD7275DA99DC4A648 /* VirtualDisplay.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = VirtualDisplay.h; sourceTree = "<group>"; };
+		7C744AAFB125EB7694A0D807 /* main.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = main.swift; sourceTree = "<group>"; };
+		8BABC456CA5C755B1A25909F /* Controller.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Controller.swift; sourceTree = "<group>"; };
+		910C13E7538C3FF8398A70E3 /* local.sidelens.mac.awdl.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = local.sidelens.mac.awdl.plist; sourceTree = "<group>"; };
+		91ED78E5A647578913FA235D /* SideLensApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SideLensApp.swift; sourceTree = "<group>"; };
+		930CD7F00061F71C31430EBF /* SideLensTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = SideLensTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		95B85FE1EBBBD6BF9BD12B01 /* Sound.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Sound.swift; sourceTree = "<group>"; };
+		9B01E5E8A8E667B803236934 /* PCMConverter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PCMConverter.swift; sourceTree = "<group>"; };
+		AAB332BB5F07C6A61BB5501A /* SideLens.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = SideLens.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		ADB66BEE34794CA0CAEC60FB /* VideoRecoveryTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VideoRecoveryTests.swift; sourceTree = "<group>"; };
+		BEB54DEBAD5322B5F34EC623 /* Mac.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Mac.xcassets; sourceTree = "<group>"; };
+		C19DA9AAE579F7950DD30310 /* LANTransport.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LANTransport.swift; sourceTree = "<group>"; };
+		C703F93347AE1C16447BAE7B /* SideLensMobile.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SideLensMobile.swift; sourceTree = "<group>"; };
+		CB37B0CEF63869BC92239142 /* Link.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Link.swift; sourceTree = "<group>"; };
+		D1B9F343CD40DB88EE1A9AB7 /* WirelessSmoothMode.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WirelessSmoothMode.swift; sourceTree = "<group>"; };
+		D1BA18B28879179BF7AB51B2 /* Mobile.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Mobile.xcassets; sourceTree = "<group>"; };
+		D8A81E85A733ABD9AD15325B /* PairingTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PairingTests.swift; sourceTree = "<group>"; };
+		E18742885C0FA684F97BDCB5 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
+		E2E72E8A594606FA5E6EB63B /* Design.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Design.swift; sourceTree = "<group>"; };
+		E7651D8A1B13EB4201A12234 /* PhoneSession.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PhoneSession.swift; sourceTree = "<group>"; };
+		ED7805ABCD5957E838D4B234 /* SideLensMobile.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = SideLensMobile.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		F26D167EEC9D1266BD22E801 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
+/* End PBXFileReference section */
+
+/* Begin PBXGroup section */
+		39124A478670C978BA2E6ABB /* Art */ = {
+			isa = PBXGroup;
+			children = (
+				BEB54DEBAD5322B5F34EC623 /* Mac.xcassets */,
+				D1BA18B28879179BF7AB51B2 /* Mobile.xcassets */,
+			);
+			path = Art;
+			sourceTree = "<group>";
+		};
+		82FEF7567E6D38F272E2C9C2 /* Mobile */ = {
+			isa = PBXGroup;
+			children = (
+				536C8C64A2EFA9D230723EEA /* Capture.swift */,
+				F26D167EEC9D1266BD22E801 /* Info.plist */,
+				E7651D8A1B13EB4201A12234 /* PhoneSession.swift */,
+				C703F93347AE1C16447BAE7B /* SideLensMobile.swift */,
+			);
+			path = Mobile;
+			sourceTree = "<group>";
+		};
+		8E4255F8F5AF65197DE39767 = {
+			isa = PBXGroup;
+			children = (
+				39124A478670C978BA2E6ABB /* Art */,
+				AF200513D2E04604C9C846D9 /* AWDLHelper */,
+				CED9CA21B87C6F9E9C30E48C /* Mac */,
+				82FEF7567E6D38F272E2C9C2 /* Mobile */,
+				C11351E091E76854A963F102 /* MobileUITests */,
+				9F0A2B8312285768AFDA9470 /* Shared */,
+				DB214E1C304C36B3D8B875FB /* Tests */,
+				ECED2ED3849122B8048BEB2C /* Products */,
+			);
+			sourceTree = "<group>";
+		};
+		9F0A2B8312285768AFDA9470 /* Shared */ = {
+			isa = PBXGroup;
+			children = (
+				E2E72E8A594606FA5E6EB63B /* Design.swift */,
+				C19DA9AAE579F7950DD30310 /* LANTransport.swift */,
+				CB37B0CEF63869BC92239142 /* Link.swift */,
+				179BB00338CD1397FCCDF060 /* PanelRateHold.swift */,
+				9B01E5E8A8E667B803236934 /* PCMConverter.swift */,
+				95B85FE1EBBBD6BF9BD12B01 /* Sound.swift */,
+				0B22EDB0AF55F94CDEC68E01 /* Video.swift */,
+				3800F932E296B2ECB2DD04DE /* VideoFlow.swift */,
+				6284DCEF13E0ABE6DFB18864 /* VideoSurface.swift */,
+			);
+			path = Shared;
+			sourceTree = "<group>";
+		};
+		AF200513D2E04604C9C846D9 /* AWDLHelper */ = {
+			isa = PBXGroup;
+			children = (
+				8BABC456CA5C755B1A25909F /* Controller.swift */,
+				910C13E7538C3FF8398A70E3 /* local.sidelens.mac.awdl.plist */,
+				7C744AAFB125EB7694A0D807 /* main.swift */,
+				66B4771D05E852528800D37C /* Service.swift */,
+			);
+			path = AWDLHelper;
+			sourceTree = "<group>";
+		};
+		C11351E091E76854A963F102 /* MobileUITests */ = {
+			isa = PBXGroup;
+			children = (
+				D8A81E85A733ABD9AD15325B /* PairingTests.swift */,
+			);
+			path = MobileUITests;
+			sourceTree = "<group>";
+		};
+		CED9CA21B87C6F9E9C30E48C /* Mac */ = {
+			isa = PBXGroup;
+			children = (
+				2F787D57252D12DC381F9939 /* CameraSink.swift */,
+				10B4B3ED3E6D5616C2EB7AFE /* Display.swift */,
+				E18742885C0FA684F97BDCB5 /* Info.plist */,
+				31F855E4FA753FE34C10FDAA /* MacSession.swift */,
+				17B49506A14ADECCBF73FADF /* Microphone.swift */,
+				91ED78E5A647578913FA235D /* SideLensApp.swift */,
+				5FC10AC740FB86F63AA420E4 /* USB.swift */,
+				6D2DCFFAD7275DA99DC4A648 /* VirtualDisplay.h */,
+				D1B9F343CD40DB88EE1A9AB7 /* WirelessSmoothMode.swift */,
+			);
+			path = Mac;
+			sourceTree = "<group>";
+		};
+		DB214E1C304C36B3D8B875FB /* Tests */ = {
+			isa = PBXGroup;
+			children = (
+				501A9B71FF37B31D15C9323E /* SideLensTests.swift */,
+				0DD2FC3011A92A194A258DAE /* StreamingTests.swift */,
+				ADB66BEE34794CA0CAEC60FB /* VideoRecoveryTests.swift */,
+				5AA6986272BA3BCB13A3A230 /* WirelessSmoothModeTests.swift */,
+			);
+			path = Tests;
+			sourceTree = "<group>";
+		};
+		ECED2ED3849122B8048BEB2C /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				0E447844968A5AE9BFE7F290 /* PairingTests.xctest */,
+				AAB332BB5F07C6A61BB5501A /* SideLens.app */,
+				391EC3D0B6D476FA66502EFA /* SideLensAWDL */,
+				ED7805ABCD5957E838D4B234 /* SideLensMobile.app */,
+				930CD7F00061F71C31430EBF /* SideLensTests.xctest */,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		044BEC0514466B0604E98A48 /* PairingTests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = D97C85378D1E63AD89B80640 /* Build configuration list for PBXNativeTarget "PairingTests" */;
+			buildPhases = (
+				9E707C5699BE707C76E0B049 /* Sources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				680ED3C20EF3EA45B243CB34 /* PBXTargetDependency */,
+			);
+			name = PairingTests;
+			packageProductDependencies = (
+			);
+			productName = PairingTests;
+			productReference = 0E447844968A5AE9BFE7F290 /* PairingTests.xctest */;
+			productType = "com.apple.product-type.bundle.ui-testing";
+		};
+		23CC6600C48D28F45D087817 /* SideLensTests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = EC9FA3CDA46656120AF9683F /* Build configuration list for PBXNativeTarget "SideLensTests" */;
+			buildPhases = (
+				139C13DAA2A5D509556FDCE4 /* Sources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				E094A954765F3EA01DAEF5DD /* PBXTargetDependency */,
+			);
+			name = SideLensTests;
+			packageProductDependencies = (
+			);
+			productName = SideLensTests;
+			productReference = 930CD7F00061F71C31430EBF /* SideLensTests.xctest */;
+			productType = "com.apple.product-type.bundle.unit-test";
+		};
+		B7DD503F2F88CE9B17551B55 /* SideLens */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 5986D81139D269AE20D4BF65 /* Build configuration list for PBXNativeTarget "SideLens" */;
+			buildPhases = (
+				7A9D756189C07677BC5D561E /* Sources */,
+				61638C4D9F4DAEB6AC059048 /* Resources */,
+				3B0C850500002F72DA8EE980 /* CopyFiles */,
+				9131C1B78C218C02F5A02069 /* Embed Dependencies */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				F48DCFB1320D50E62EC994A4 /* PBXTargetDependency */,
+			);
+			name = SideLens;
+			packageProductDependencies = (
+			);
+			productName = SideLens;
+			productReference = AAB332BB5F07C6A61BB5501A /* SideLens.app */;
+			productType = "com.apple.product-type.application";
+		};
+		BB9F82B561CCEA8C7FED5D7F /* SideLensAWDL */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 1F89336A1AD1846ACA9EC610 /* Build configuration list for PBXNativeTarget "SideLensAWDL" */;
+			buildPhases = (
+				D112ECB01806002F9B3C86F2 /* Sources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = SideLensAWDL;
+			packageProductDependencies = (
+			);
+			productName = SideLensAWDL;
+			productReference = 391EC3D0B6D476FA66502EFA /* SideLensAWDL */;
+			productType = "com.apple.product-type.tool";
+		};
+		EB30A342E85CC065D25E3D9E /* SideLensMobile */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 53978F897E20143A1C4B8B3B /* Build configuration list for PBXNativeTarget "SideLensMobile" */;
+			buildPhases = (
+				CEBEFB7CA0E8F376021911BD /* Sources */,
+				5C517C530D2C82403EAB5143 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = SideLensMobile;
+			packageProductDependencies = (
+			);
+			productName = SideLensMobile;
+			productReference = ED7805ABCD5957E838D4B234 /* SideLensMobile.app */;
+			productType = "com.apple.product-type.application";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		73BD3EA826E6E6567B0FAE2A /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				BuildIndependentTargetsInParallel = YES;
+				LastUpgradeCheck = 1600;
+				TargetAttributes = {
+					044BEC0514466B0604E98A48 = {
+						ProvisioningStyle = Automatic;
+						TestTargetID = EB30A342E85CC065D25E3D9E;
+					};
+					23CC6600C48D28F45D087817 = {
+						ProvisioningStyle = Automatic;
+					};
+					B7DD503F2F88CE9B17551B55 = {
+						ProvisioningStyle = Automatic;
+					};
+					BB9F82B561CCEA8C7FED5D7F = {
+						ProvisioningStyle = Automatic;
+					};
+					EB30A342E85CC065D25E3D9E = {
+						ProvisioningStyle = Automatic;
+					};
+				};
+			};
+			buildConfigurationList = 29FC1A4FF9776FD5BB15106E /* Build configuration list for PBXProject "SideLens" */;
+			developmentRegion = "zh-Hans";
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				Base,
+				"zh-Hans",
+			);
+			mainGroup = 8E4255F8F5AF65197DE39767;
+			minimizedProjectReferenceProxies = 1;
+			preferredProjectObjectVersion = 77;
+			productRefGroup = ECED2ED3849122B8048BEB2C /* Products */;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				B7DD503F2F88CE9B17551B55 /* SideLens */,
+				BB9F82B561CCEA8C7FED5D7F /* SideLensAWDL */,
+				EB30A342E85CC065D25E3D9E /* SideLensMobile */,
+				044BEC0514466B0604E98A48 /* PairingTests */,
+				23CC6600C48D28F45D087817 /* SideLensTests */,
+			);
+		};
+/* End PBXProject section */
+
+/* Begin PBXResourcesBuildPhase section */
+		5C517C530D2C82403EAB5143 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				76361D93D1EA873A42DE7ECC /* Mobile.xcassets in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		61638C4D9F4DAEB6AC059048 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				14EF20748DE3A0DF26267582 /* Mac.xcassets in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXResourcesBuildPhase section */
+
+/* Begin PBXSourcesBuildPhase section */
+		139C13DAA2A5D509556FDCE4 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				967AD7BCFF84545316420BB7 /* Controller.swift in Sources */,
+				D2730A54205C1268BCBA336D /* Service.swift in Sources */,
+				38477FB540BE0210A3C400A4 /* SideLensTests.swift in Sources */,
+				0A226ECDCA1E688E1CB21C93 /* StreamingTests.swift in Sources */,
+				7CAE9D232CA530410C2B995D /* VideoRecoveryTests.swift in Sources */,
+				88A76D522DFD19574377B977 /* WirelessSmoothModeTests.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		7A9D756189C07677BC5D561E /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				57B12B7A318B37ED42D06FE0 /* CameraSink.swift in Sources */,
+				33A096511D84DFD70473D59F /* Design.swift in Sources */,
+				665BF1F944C61ADDAEE35877 /* Display.swift in Sources */,
+				1D9131C03983DD8F7419CCBC /* LANTransport.swift in Sources */,
+				06A25CFF3FC40B83EE61CDC0 /* Link.swift in Sources */,
+				19794744954AF2FD5492B6B3 /* MacSession.swift in Sources */,
+				6F20526109484EBE912EAB74 /* Microphone.swift in Sources */,
+				6C85AFD13FC12458AE2D9044 /* PCMConverter.swift in Sources */,
+				0F75D8421F07378E2DDF5ED5 /* PanelRateHold.swift in Sources */,
+				F648CE401DDD062D3003A1AB /* Service.swift in Sources */,
+				BDEA9382706FBC43A14A64AD /* SideLensApp.swift in Sources */,
+				7653A82F57CCB70BB762FF99 /* Sound.swift in Sources */,
+				A8DC8FBB9E12DF8A72A19014 /* USB.swift in Sources */,
+				DD837C9DD7835B89B1FCCCB5 /* Video.swift in Sources */,
+				85B4F028E780C5A330DBF206 /* VideoFlow.swift in Sources */,
+				23C7B8588CFC121E8C3720E9 /* VideoSurface.swift in Sources */,
+				3E67B0C59CDB0C4BDF041480 /* WirelessSmoothMode.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		9E707C5699BE707C76E0B049 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				0AD4D9E91819C01AFFBEFCB9 /* PairingTests.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		CEBEFB7CA0E8F376021911BD /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				56FAE72D8C1954DC25003A51 /* Capture.swift in Sources */,
+				2A99A649D03B1B8AB2CB87F7 /* Design.swift in Sources */,
+				D1D91B562F4912BF4095B272 /* LANTransport.swift in Sources */,
+				4F37C2D5B18ABA6032A72EF0 /* Link.swift in Sources */,
+				A149681C1AFEE352FAE8345C /* PCMConverter.swift in Sources */,
+				EBC23AF98FAE6CB5BDFE6755 /* PanelRateHold.swift in Sources */,
+				718B0282F64949A16DCDCCF0 /* PhoneSession.swift in Sources */,
+				E78733EF50C7D73C67ED9575 /* SideLensMobile.swift in Sources */,
+				197022369DB4390E4E3A421B /* Sound.swift in Sources */,
+				ED964BC1E83186DDE10A3395 /* Video.swift in Sources */,
+				EF72C5FEB780695A976EB94D /* VideoFlow.swift in Sources */,
+				56C351CDA0DF83F8317D3178 /* VideoSurface.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		D112ECB01806002F9B3C86F2 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				854BD143C0EADBAC4378423E /* Controller.swift in Sources */,
+				ED0817C784CC22943A71013A /* Service.swift in Sources */,
+				76611A2B0B0F8B9265D0493C /* main.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin PBXTargetDependency section */
+		680ED3C20EF3EA45B243CB34 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = EB30A342E85CC065D25E3D9E /* SideLensMobile */;
+			targetProxy = 0B56303339BCC4BF16120F76 /* PBXContainerItemProxy */;
+		};
+		E094A954765F3EA01DAEF5DD /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = B7DD503F2F88CE9B17551B55 /* SideLens */;
+			targetProxy = CAD17E979269C49C044EC824 /* PBXContainerItemProxy */;
+		};
+		F48DCFB1320D50E62EC994A4 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = BB9F82B561CCEA8C7FED5D7F /* SideLensAWDL */;
+			targetProxy = E1B4DD06642ECA9A92E496A5 /* PBXContainerItemProxy */;
+		};
+/* End PBXTargetDependency section */
+
+/* Begin XCBuildConfiguration section */
+		1EFAB457619F4DB9B29598AB /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++14";
+				CLANG_CXX_LIBRARY = "libc++";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				CODE_SIGN_STYLE = Automatic;
+				COPY_PHASE_STRIP = NO;
+				CURRENT_PROJECT_VERSION = 4;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				ENABLE_HARDENED_RUNTIME = YES;
+				ENABLE_NS_ASSERTIONS = NO;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				ENABLE_USER_SCRIPT_SANDBOXING = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu11;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				GENERATE_INFOPLIST_FILE = NO;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				MACOSX_DEPLOYMENT_TARGET = 14.0;
+				MARKETING_VERSION = 0.1.0;
+				MTL_ENABLE_DEBUG_INFO = NO;
+				MTL_FAST_MATH = YES;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_COMPILATION_MODE = wholemodule;
+				SWIFT_OPTIMIZATION_LEVEL = "-O";
+				SWIFT_STRICT_CONCURRENCY = minimal;
+				SWIFT_VERSION = 5.0;
+			};
+			name = Release;
+		};
+		2E64651BC2FBBE0B7972E73A /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				ENABLE_HARDENED_RUNTIME = NO;
+				GENERATE_INFOPLIST_FILE = YES;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@loader_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = local.sidelens.uitests;
+				SDKROOT = iphoneos;
+				TARGETED_DEVICE_FAMILY = 1;
+				TEST_TARGET_NAME = SideLensMobile;
+			};
+			name = Debug;
+		};
+		330F825C91C347EE93921246 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_IDENTITY = "iPhone Developer";
+				ENABLE_HARDENED_RUNTIME = NO;
+				INFOPLIST_FILE = Mobile/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = local.sidelens.mobile;
+				SDKROOT = iphoneos;
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Debug;
+		};
+		527B8E3E0BC1814FA0638F92 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				COMBINE_HIDPI_IMAGES = YES;
+				CURRENT_PROJECT_VERSION = 7;
+				INFOPLIST_FILE = Mac/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/../Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = local.sidelens.mac;
+				SDKROOT = macosx;
+				SWIFT_OBJC_BRIDGING_HEADER = Mac/VirtualDisplay.h;
+			};
+			name = Debug;
+		};
+		60323013CB13F3D42CE71F6E /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++14";
+				CLANG_CXX_LIBRARY = "libc++";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				CODE_SIGN_STYLE = Automatic;
+				COPY_PHASE_STRIP = NO;
+				CURRENT_PROJECT_VERSION = 4;
+				DEBUG_INFORMATION_FORMAT = dwarf;
+				ENABLE_HARDENED_RUNTIME = YES;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				ENABLE_TESTABILITY = YES;
+				ENABLE_USER_SCRIPT_SANDBOXING = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu11;
+				GCC_DYNAMIC_NO_PIC = NO;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_OPTIMIZATION_LEVEL = 0;
+				GCC_PREPROCESSOR_DEFINITIONS = (
+					"$(inherited)",
+					"DEBUG=1",
+				);
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				GENERATE_INFOPLIST_FILE = NO;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				MACOSX_DEPLOYMENT_TARGET = 14.0;
+				MARKETING_VERSION = 0.1.0;
+				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
+				MTL_FAST_MATH = YES;
+				ONLY_ACTIVE_ARCH = YES;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+				SWIFT_STRICT_CONCURRENCY = minimal;
+				SWIFT_VERSION = 5.0;
+			};
+			name = Debug;
+		};
+		78F0ADB2498E5ACDB98B6A51 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				COMBINE_HIDPI_IMAGES = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/../Frameworks",
+					"@loader_path/../Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = local.sidelens.tests;
+				SDKROOT = macosx;
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/SideLens.app/Contents/MacOS/SideLens";
+			};
+			name = Debug;
+		};
+		80C0036327BEA724DC4DB906 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				ENABLE_HARDENED_RUNTIME = NO;
+				GENERATE_INFOPLIST_FILE = YES;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@loader_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = local.sidelens.uitests;
+				SDKROOT = iphoneos;
+				TARGETED_DEVICE_FAMILY = 1;
+				TEST_TARGET_NAME = SideLensMobile;
+			};
+			name = Release;
+		};
+		8673003C984030A68201D504 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				COMBINE_HIDPI_IMAGES = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/../Frameworks",
+					"@loader_path/../Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = local.sidelens.tests;
+				SDKROOT = macosx;
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/SideLens.app/Contents/MacOS/SideLens";
+			};
+			name = Release;
+		};
+		D9081B3979A62597ACAA6593 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_INJECT_BASE_ENTITLEMENTS = NO;
+				COMBINE_HIDPI_IMAGES = YES;
+				CREATE_INFOPLIST_SECTION_IN_BINARY = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/../Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = local.sidelens.mac.awdl;
+				SDKROOT = macosx;
+				SKIP_INSTALL = YES;
+				SWIFT_OBJC_BRIDGING_HEADER = AWDLHelper/Interface.h;
+			};
+			name = Release;
+		};
+		E480E8090DFFCE9DEE7891AC /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_INJECT_BASE_ENTITLEMENTS = NO;
+				COMBINE_HIDPI_IMAGES = YES;
+				CREATE_INFOPLIST_SECTION_IN_BINARY = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/../Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = local.sidelens.mac.awdl;
+				SDKROOT = macosx;
+				SKIP_INSTALL = YES;
+				SWIFT_OBJC_BRIDGING_HEADER = AWDLHelper/Interface.h;
+			};
+			name = Debug;
+		};
+		E8B128017DC9A092D389D3ED /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_IDENTITY = "iPhone Developer";
+				ENABLE_HARDENED_RUNTIME = NO;
+				INFOPLIST_FILE = Mobile/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = local.sidelens.mobile;
+				SDKROOT = iphoneos;
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Release;
+		};
+		EBADA537661DD769A17B0900 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_INJECT_BASE_ENTITLEMENTS = NO;
+				COMBINE_HIDPI_IMAGES = YES;
+				CURRENT_PROJECT_VERSION = 7;
+				INFOPLIST_FILE = Mac/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/../Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = local.sidelens.mac;
+				SDKROOT = macosx;
+				SWIFT_OBJC_BRIDGING_HEADER = Mac/VirtualDisplay.h;
+			};
+			name = Release;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		1F89336A1AD1846ACA9EC610 /* Build configuration list for PBXNativeTarget "SideLensAWDL" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				E480E8090DFFCE9DEE7891AC /* Debug */,
+				D9081B3979A62597ACAA6593 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+		29FC1A4FF9776FD5BB15106E /* Build configuration list for PBXProject "SideLens" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				60323013CB13F3D42CE71F6E /* Debug */,
+				1EFAB457619F4DB9B29598AB /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+		53978F897E20143A1C4B8B3B /* Build configuration list for PBXNativeTarget "SideLensMobile" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				330F825C91C347EE93921246 /* Debug */,
+				E8B128017DC9A092D389D3ED /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+		5986D81139D269AE20D4BF65 /* Build configuration list for PBXNativeTarget "SideLens" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				527B8E3E0BC1814FA0638F92 /* Debug */,
+				EBADA537661DD769A17B0900 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+		D97C85378D1E63AD89B80640 /* Build configuration list for PBXNativeTarget "PairingTests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				2E64651BC2FBBE0B7972E73A /* Debug */,
+				80C0036327BEA724DC4DB906 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+		EC9FA3CDA46656120AF9683F /* Build configuration list for PBXNativeTarget "SideLensTests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				78F0ADB2498E5ACDB98B6A51 /* Debug */,
+				8673003C984030A68201D504 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+/* End XCConfigurationList section */
+	};
+	rootObject = 73BD3EA826E6E6567B0FAE2A /* Project object */;
+}

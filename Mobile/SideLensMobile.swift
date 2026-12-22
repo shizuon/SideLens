@@ -1,0 +1,351 @@
+import SwiftUI
+
+@main
+struct SideLensMobile: App {
+    @StateObject private var phone = PhoneSession()
+    @Environment(\.scenePhase) private var phase
+
+    var body: some Scene {
+        WindowGroup {
+            PhoneHome(phone: phone)
+                .preferredColorScheme(.dark)
+                .onReceive(NotificationCenter.default.publisher(for: .NSProcessInfoPowerStateDidChange)) { _ in
+                    phone.powerChanged()
+                }
+                .onChange(of: phase, initial: true) { _, current in
+                    if current == .active { phone.activate() }
+                    if current == .background { phone.suspend() }
+                }
+        }
+    }
+}
+
+private struct PhoneHome: View {
+    @ObservedObject var phone: PhoneSession
+    @Environment(\.displayScale) private var scale
+    @State private var showControls = true
+    @State private var showLens = false
+    @State private var hide: Task<Void, Never>?
+    @State private var showInset = true
+    @State private var cameraPrimary = false
+    @GestureState private var drag = CGSize.zero
+    @AppStorage("edgeToEdge") private var fillScreen = true
+    @State private var top = true
+    @State private var trailing = true
+
+    var body: some View {
+        GeometryReader { proxy in
+            let wide = proxy.size.width > proxy.size.height
+            let screen = CGSize(width: (proxy.size.width + proxy.safeAreaInsets.leading + proxy.safeAreaInsets.trailing) * scale,
+                                height: (proxy.size.height + proxy.safeAreaInsets.top + proxy.safeAreaInsets.bottom) * scale)
+            ZStack {
+                Ink.background.ignoresSafeArea()
+                if phone.connected {
+                    stage(wide: wide, content: proxy.size, insets: proxy.safeAreaInsets)
+                } else {
+                    pairing(wide: wide)
+                }
+            }
+            .frame(width: proxy.size.width, height: proxy.size.height)
+            .onChange(of: screen, initial: true) { _, pixels in phone.updateSize(pixels) }
+        }
+        .statusBarHidden(phone.connected)
+        .persistentSystemOverlays(phone.connected && !showControls ? .hidden : .automatic)
+        .foregroundStyle(.white)
+        .tint(Ink.mint)
+        .onChange(of: phone.connected) {
+            showControls = true
+            showLens = false
+            showInset = true
+            cameraPrimary = false
+            scheduleHide()
+        }
+        .onChange(of: phone.hasDesktop) {
+            if !phone.hasDesktop { cameraPrimary = false; showInset = true }
+            scheduleHide()
+        }
+        .onChange(of: phone.camera) {
+            if !phone.camera { showLens = false }
+            showInset = true
+            cameraPrimary = false
+            scheduleHide()
+        }
+        .onChange(of: phone.error) {
+            if !phone.error.isEmpty { showControls = true }
+        }
+        .alert("允许 Mac 使用\(phone.confirm?.rawValue ?? "设备")？", isPresented:
+            Binding(get: { phone.confirm != nil }, set: { if !$0 { phone.confirm = nil } }),
+            presenting: phone.confirm) { sensor in
+                Button("暂不开启", role: .cancel) { phone.decline() }
+                Button("允许") { phone.toggle(sensor) }
+            } message: { sensor in
+                Text("这次连接会把\(sensor == .mic ? "声音" : "相机画面")传给 Mac。你可以随时在下方关闭。")
+            }
+    }
+
+    @ViewBuilder private func pairing(wide: Bool) -> some View {
+        let layout = wide ? AnyLayout(HStackLayout(spacing: 32)) : AnyLayout(VStackLayout(spacing: 24))
+        VStack(spacing: wide ? 12 : 24) {
+            HStack {
+                Identity(size: wide ? 30 : 36)
+                Spacer()
+                ConnectionBadge(label: phone.waiting ? "等待 Mac" : "准备中", active: phone.waiting)
+            }
+            Spacer(minLength: 0)
+            layout {
+                PairingDiagram(wireless: phone.transport == .wifi)
+                    .frame(maxWidth: wide ? 266 : 310, maxHeight: wide ? 148 : 182)
+                    .background(RadialGradient(colors: [Ink.mint.opacity(0.095), .clear],
+                                               center: .center, startRadius: 4, endRadius: 155))
+                VStack(spacing: wide ? 12 : 18) {
+                    TransportChoice(value: $phone.transport).frame(maxWidth: 246)
+                    if phone.transport == .usb {
+                        VStack(spacing: 9) {
+                            Text("用数据线连接 Mac").font(.system(size: wide ? 21 : 25, weight: .semibold))
+                            Text("解锁并信任这台 Mac，\n在 Mac 的映伴中点「连接 iPhone」。")
+                                .multilineTextAlignment(.center).lineSpacing(4).font(.system(size: 15)).foregroundStyle(Ink.muted)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                    } else {
+                        VStack(spacing: 7) {
+                            Text("在 Mac 上输入配对码").foregroundStyle(Ink.muted).font(.system(size: 15))
+                            let code = phone.code
+                            Text(String(code.prefix(4)) + " " + String(code.suffix(4)))
+                                .font(.system(size: 33, weight: .medium, design: .monospaced))
+                                .foregroundStyle(Ink.mint).privacySensitive()
+                            Text("请连接同一局域网").font(.footnote).foregroundStyle(Ink.muted)
+                        }
+                    }
+                }
+                .frame(maxWidth: 366)
+            }
+            Spacer(minLength: 0)
+            if !phone.error.isEmpty {
+                notice
+            } else {
+                Label("摄像头和麦克风默认关闭", systemImage: "lock")
+                    .font(.system(size: 13)).foregroundStyle(Ink.muted).padding(.bottom, wide ? 0 : 12)
+            }
+        }
+        .frame(maxWidth: wide ? 750 : 460)
+        .padding(.horizontal, wide ? 24 : 25).padding(.vertical, wide ? 10 : 22)
+    }
+
+    private func stage(wide: Bool, content: CGSize, insets: EdgeInsets) -> some View {
+        let width = content.width + (fillScreen ? insets.leading + insets.trailing : 0)
+        let height = content.height + (fillScreen ? insets.top + insets.bottom : 0)
+        let offsetX = fillScreen ? (insets.trailing - insets.leading) / 2 : 0
+        let offsetY = fillScreen ? (insets.bottom - insets.top) / 2 : 0
+        return ZStack {
+            Color.black.ignoresSafeArea()
+            let both = phone.hasDesktop && phone.camera
+            let mainCamera = phone.camera && (!phone.hasDesktop || cameraPrimary)
+            if phone.hasDesktop && (!mainCamera || showInset) {
+                layer(camera: false, inset: mainCamera, wide: wide, content: content,
+                      size: CGSize(width: width, height: height), offset: CGSize(width: offsetX, height: offsetY))
+            }
+            if phone.camera && (mainCamera || showInset) {
+                layer(camera: true, inset: !mainCamera, wide: wide, content: content,
+                      size: CGSize(width: width, height: height), offset: CGSize(width: offsetX, height: offsetY))
+            }
+            if !phone.hasDesktop && !phone.camera {
+                VStack(spacing: 14) {
+                    Image(systemName: phone.mic ? "waveform" : "display")
+                        .font(.system(size: 42, weight: .light)).foregroundStyle(Ink.mint)
+                    Text(phone.mic ? "正在收音" : (phone.screenOn ? "等待 Mac 画面" : "副屏已关闭"))
+                        .font(.headline)
+                    if phone.mic { LevelBar(value: phone.level).frame(width: 155) }
+                    else { Text("轻点下方按钮选择功能").font(.subheadline).foregroundStyle(Ink.muted) }
+                }
+            }
+            if both && showInset {
+                let isCamera = !mainCamera
+                let size = insetSize(camera: isCamera, wide: wide)
+                Color.clear.frame(width: size.width, height: size.height)
+                    .contentShape(Rectangle())
+                    .onTapGesture { exchange() }
+                    .gesture(DragGesture(minimumDistance: 8, coordinateSpace: .named("stage"))
+                        .updating($drag) { value, state, _ in state = value.translation }
+                        .onEnded { gesture in
+                            withAnimation(.snappy) {
+                                trailing = gesture.location.x >= content.width / 2
+                                top = gesture.location.y < content.height / 2
+                            }
+                            scheduleHide()
+                        })
+                    .position(insetCenter(size: size, content: content))
+                    .accessibilityElement()
+                    .accessibilityLabel(isCamera ? "相机小窗" : "桌面小窗")
+                    .accessibilityHint("轻点与主画面交换，拖动可移到四角")
+                    .accessibilityAddTraits(.isButton)
+                    .zIndex(2)
+            }
+            if showControls || showLens || !phone.error.isEmpty {
+                VStack(spacing: 10) {
+                    HStack(spacing: 12) {
+                        HStack(spacing: 8) {
+                            Circle().fill(Ink.mint).frame(width: 7, height: 7)
+                            Text(phone.transport.rawValue + (phone.title.isEmpty ? "" : " · " + phone.title))
+                                .font(.system(size: 13, weight: .medium)).lineLimit(1).minimumScaleFactor(0.75)
+                        }
+                        .padding(.horizontal, 14).frame(height: 40).background(.ultraThinMaterial, in: Capsule())
+                        Spacer()
+                        if phone.hasDesktop && phone.camera {
+                            quick("arrow.left.arrow.right", "交换主画面与小窗") { exchange() }
+                            quick(showInset ? "pip.exit" : "pip.enter", showInset ? "隐藏小窗" : "显示小窗") {
+                                showInset.toggle()
+                            }
+                        }
+                        if phone.hasDesktop || phone.camera {
+                            quick(fillScreen ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right",
+                                  fillScreen ? "避开灵动岛" : "铺满可用屏幕") { fillScreen.toggle() }
+                        }
+                        quick("xmark", "结束连接") { phone.disconnect() }
+                    }
+                    Spacer(minLength: 0)
+                    if !phone.error.isEmpty { notice }
+                    if showLens && phone.camera { lens }
+                    controls(wide: wide)
+                }
+                .padding(.horizontal, 14).padding(.top, wide ? 10 : 7).padding(.bottom, 10)
+                .transition(.opacity)
+                .zIndex(3)
+            }
+        }
+        .frame(width: content.width, height: content.height)
+        .coordinateSpace(name: "stage")
+    }
+
+    private func insetSize(camera: Bool, wide: Bool) -> CGSize {
+        let buffer = camera ? phone.preview.image : phone.monitor.image
+        let aspect = buffer.map { CGFloat(CVPixelBufferGetWidth($0)) / CGFloat(CVPixelBufferGetHeight($0)) }
+            ?? (wide ? CGFloat(16) / 9 : CGFloat(9) / 16)
+        let length: CGFloat = wide ? 160 : 168
+        return CGSize(width: length * min(1, aspect), height: length / max(1, aspect))
+    }
+
+    private func insetCenter(size: CGSize, content: CGSize) -> CGPoint {
+        let x = 12 + size.width / 2
+        let y = size.height / 2
+        let upper = (showControls ? 60 : 12) + y
+        let lower = content.height - (showControls ? 92 : 12) - y
+        return CGPoint(x: min(content.width - x, max(x, (trailing ? content.width - x : x) + drag.width)),
+                       y: min(max(upper, lower), max(upper, (top ? upper : lower) + drag.height)))
+    }
+
+    // A surface keeps one Metal view while it moves between the two positions.
+    private func layer(camera: Bool, inset: Bool, wide: Bool, content: CGSize, size: CGSize, offset: CGSize) -> some View {
+        let frame = inset ? insetSize(camera: camera, wide: wide) : size
+        let center = inset ? insetCenter(size: frame, content: content) :
+            CGPoint(x: content.width / 2 + offset.width, y: content.height / 2 + offset.height)
+        return VideoPreview(surface: camera ? phone.preview : phone.monitor, fill: camera && !inset && fillScreen)
+            .scaleEffect(x: camera && phone.front ? -1 : 1, y: 1)
+            .frame(width: frame.width, height: frame.height)
+            .clipShape(RoundedRectangle(cornerRadius: inset ? 13 : 0))
+            .overlay(RoundedRectangle(cornerRadius: 13).stroke(.white.opacity(inset ? 0.3 : 0)))
+            .shadow(color: .black.opacity(inset ? 0.35 : 0), radius: 10)
+            .contentShape(Rectangle())
+            .onTapGesture {
+                showLens = false
+                withAnimation(.easeOut(duration: 0.18)) { showControls.toggle() }
+                scheduleHide()
+            }
+            .position(center)
+            .zIndex(inset ? 1 : 0)
+    }
+
+    private func exchange() {
+        cameraPrimary.toggle()
+        scheduleHide()
+    }
+
+    private func quick(_ icon: String, _ title: String, action: @escaping () -> Void) -> some View {
+        Button { action(); scheduleHide() } label: {
+            Image(systemName: icon).font(.system(size: 16, weight: .medium))
+                .frame(width: 42, height: 42).background(.ultraThinMaterial, in: Circle())
+        }.buttonStyle(.plain).accessibilityLabel(title)
+    }
+
+    private var notice: some View {
+        HStack(spacing: 12) {
+            Text(phone.error).font(.system(size: 13)).foregroundStyle(Ink.amber)
+            Spacer(minLength: 4)
+            Button(phone.connected || phone.waiting ? "知道了" : "重试") {
+                if !phone.connected && !phone.waiting { phone.listen() }
+                phone.error = ""
+                scheduleHide()
+            }.font(.system(size: 14, weight: .medium))
+        }.padding(14).background(Ink.panel, in: RoundedRectangle(cornerRadius: 15))
+    }
+
+    private func controls(wide: Bool) -> some View {
+        HStack(spacing: wide ? 12 : 5) {
+            channel("display", "副屏", phone.screenOn, Ink.mint) { phone.requestDisplay() }
+            channel(phone.camera ? "video.fill" : "video.slash", "相机", phone.camera, Ink.ice) { phone.toggle(.camera) }
+                .disabled(phone.pending != nil)
+            channel(phone.mic ? "mic.fill" : "mic.slash", "麦克风", phone.mic, Ink.amber) { phone.toggle(.mic) }
+                .disabled(phone.pending != nil)
+                .overlay(alignment: .bottom) {
+                    if phone.mic { LevelBar(value: phone.level).frame(width: 38).padding(.bottom, 4) }
+                }
+            if phone.camera {
+                Divider().frame(height: 24)
+                channel("camera.rotate", "翻转", false, .white) { phone.flip() }
+                channel("slider.horizontal.3", "调节", showLens, Ink.ice) { showLens.toggle() }
+            }
+        }
+        .padding(7).background(.ultraThinMaterial, in: Capsule())
+        .overlay(Capsule().stroke(Ink.rule))
+    }
+
+    private func channel(_ icon: String, _ title: String, _ enabled: Bool, _ color: Color,
+                         _ action: @escaping () -> Void) -> some View {
+        Button {
+            action()
+            scheduleHide()
+        } label: {
+            VStack(spacing: 4) {
+                Image(systemName: icon).font(.system(size: 17, weight: .medium)).frame(height: 21)
+                Text(title).font(.system(size: 11, weight: .medium))
+            }
+            .foregroundStyle(enabled ? color : .white.opacity(0.82))
+            .frame(minWidth: 45, maxWidth: 63, minHeight: 55)
+            .background(enabled ? color.opacity(0.16) : .clear, in: Capsule())
+            .contentShape(Rectangle())
+        }.buttonStyle(.plain).accessibilityValue(enabled ? "开启" : "关闭")
+    }
+
+    private var lens: some View {
+        VStack(spacing: 10) {
+            HStack {
+                Text("镜头").font(.headline)
+                Spacer()
+                Button(phone.locked ? "解除锁定" : "锁定对焦和曝光") { phone.locked.toggle() }
+                Button("复位") { phone.resetLens() }.padding(.leading, 9)
+            }.font(.system(size: 14))
+            HStack {
+                Image(systemName: "plus.magnifyingglass").frame(width: 22)
+                Slider(value: $phone.zoom, in: 1...3, step: 0.1).accessibilityLabel("缩放")
+                Text("\(phone.zoom, specifier: "%.1f")×").frame(width: 48)
+            }
+            HStack {
+                Image(systemName: "sun.max").frame(width: 22)
+                Slider(value: $phone.exposure, in: -2...2, step: 0.1).accessibilityLabel("曝光补偿")
+                Text("\(phone.exposure, specifier: "%+.1f")").frame(width: 48)
+            }
+        }
+        .monospacedDigit().font(.system(size: 13)).padding(16).frame(maxWidth: 360)
+        .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 20))
+    }
+
+    private func scheduleHide() {
+        hide?.cancel()
+        guard phone.hasDesktop || phone.camera else { showControls = true; return }
+        guard showControls, !showLens else { return }
+        hide = Task {
+            try? await Task.sleep(for: .seconds(4))
+            guard !Task.isCancelled, phone.error.isEmpty else { return }
+            withAnimation(.easeOut(duration: 0.2)) { showControls = false }
+        }
+    }
+}

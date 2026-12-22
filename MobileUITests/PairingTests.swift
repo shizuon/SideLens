@@ -28,6 +28,7 @@ final class PairingTests: XCTestCase {
     func testLandscapePairingAndReturnToUSB() throws {
         let device = XCUIDevice.shared
         let app = XCUIApplication()
+        app.launchArguments = ["-AppleLanguages", "(zh-Hans)", "-AppleLocale", "zh_CN"]
         device.orientation = .landscapeLeft
         defer { device.orientation = .portrait }
         app.launch()
@@ -55,5 +56,17 @@ final class PairingTests: XCTestCase {
         usb.tap()
         XCTAssertTrue(cableText.waitForExistence(timeout: 5))
         XCTAssertFalse(codeTitle.exists)
+    }
+
+    func testEnglishPairing() {
+        let app = XCUIApplication()
+        app.launchArguments = ["-AppleLanguages", "(en)", "-AppleLocale", "en_US"]
+        app.launch()
+        XCTAssertTrue(app.staticTexts["Connect with a cable"].waitForExistence(timeout: 6))
+        XCTAssertTrue(app.staticTexts["Camera and mic are off by default"].exists)
+        app.buttons["Wi-Fi"].tap()
+        XCTAssertTrue(app.staticTexts["Enter the pairing code on Mac"].waitForExistence(timeout: 4))
+        app.buttons["USB"].tap()
+        XCTAssertTrue(app.staticTexts["Connect with a cable"].waitForExistence(timeout: 4))
     }
 }

@@ -14,7 +14,7 @@ struct CameraApp: App {
                         .clipShape(RoundedRectangle(cornerRadius: 12))
                     VStack(alignment: .leading, spacing: 4) {
                         Text("SideLens Camera").font(.system(size: 20, weight: .semibold))
-                        Text("映伴独立虚拟摄像头 · 1080p 60 fps")
+                        Text("映伴独立虚拟摄像头 1080p 60 fps")
                             .foregroundStyle(.secondary)
                     }
                 }
@@ -36,7 +36,7 @@ struct CameraApp: App {
                     if manager.needsApproval {
                         Button("打开系统设置") { manager.settings() }.buttonStyle(.borderedProminent)
                     } else if !manager.active || manager.upgrade {
-                        Button(manager.upgrade ? "更新扩展" : "启用相机") { manager.setInstalled(true) }
+                        Button(manager.upgrade ? String(localized: "更新扩展") : String(localized: "启用相机")) { manager.setInstalled(true) }
                             .buttonStyle(.borderedProminent).disabled(manager.busy)
                     }
                 }
@@ -60,7 +60,7 @@ final class CameraManager: NSObject, ObservableObject, OSSystemExtensionRequestD
     @Published private(set) var busy = false
     @Published private(set) var needsApproval = false
     @Published private(set) var upgrade = false
-    @Published private(set) var message = "正在检查相机扩展…"
+    @Published private(set) var message = String(localized: "正在检查相机扩展…")
 
     func inspect() {
         guard !busy else { return }
@@ -70,7 +70,7 @@ final class CameraManager: NSObject, ObservableObject, OSSystemExtensionRequestD
     func setInstalled(_ enabled: Bool) {
         guard !busy else { return }
         installing = enabled
-        message = enabled ? "正在启用相机…" : "正在移除相机扩展…"
+        message = enabled ? String(localized: "正在启用相机…") : String(localized: "正在移除相机扩展…")
         submit(enabled ? .activationRequest(forExtensionWithIdentifier: identifier, queue: .main)
                        : .deactivationRequest(forExtensionWithIdentifier: identifier, queue: .main))
     }
@@ -98,15 +98,15 @@ final class CameraManager: NSObject, ObservableObject, OSSystemExtensionRequestD
         upgrade = current.map { $0.bundleVersion.compare(version, options: .numeric) == .orderedAscending } ?? false
         needsApproval = properties.contains { $0.isAwaitingUserApproval }
         if needsApproval { message = approvalText }
-        else if upgrade { message = "相机扩展有新版本可用。" }
-        else if active { message = "扩展已启用，可以关闭这个窗口。" }
-        else if properties.contains(where: { $0.isUninstalling }) { message = "扩展将在下次重启 Mac 后移除。" }
-        else { message = "首次启用需要在系统设置中允许相机扩展。" }
+        else if upgrade { message = String(localized: "相机扩展有新版本可用。") }
+        else if active { message = String(localized: "扩展已启用，可以关闭这个窗口。") }
+        else if properties.contains(where: { $0.isUninstalling }) { message = String(localized: "扩展将在下次重启 Mac 后移除。") }
+        else { message = String(localized: "首次启用需要在系统设置中允许相机扩展。") }
         done()
     }
 
     private var approvalText: String {
-        "请在「系统设置 → 通用 → 登录项与扩展 → 相机扩展」中允许 SideLens Camera。"
+        String(localized: "请在「系统设置 → 通用 → 登录项与扩展 → 相机扩展」中允许 SideLens Camera。")
     }
 
     func requestNeedsUserApproval(_ request: OSSystemExtensionRequest) {
@@ -124,16 +124,17 @@ final class CameraManager: NSObject, ObservableObject, OSSystemExtensionRequestD
         upgrade = false
         if result == .completed {
             active = installing
-            message = active ? "扩展已启用，可以关闭这个窗口。" : "已移除相机扩展。"
+            message = active ? String(localized: "扩展已启用，可以关闭这个窗口。") : String(localized: "已移除相机扩展。")
         } else {
-            message = "更改将在下次重启 Mac 后生效。"
+            message = String(localized: "更改将在下次重启 Mac 后生效。")
         }
         done()
     }
 
     func request(_ request: OSSystemExtensionRequest, didFailWithError error: Error) {
         needsApproval = false
-        message = "相机扩展操作失败 · \((error as NSError).code)\n\(error.localizedDescription)"
+        let format = String(localized: "相机扩展操作失败 %lld\n%@")
+        message = String(format: format, locale: Locale.current, Int64((error as NSError).code), error.localizedDescription)
         done()
     }
 }

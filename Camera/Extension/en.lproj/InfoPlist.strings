@@ -1,0 +1,3 @@
+"CFBundleDisplayName" = "SideLens Camera";
+"CFBundleName" = "SideLens Camera";
+"NSSystemExtensionUsageDescription" = "Provide the phone picture received by SideLens as a standalone SideLens Camera for video meetings and OBS.";

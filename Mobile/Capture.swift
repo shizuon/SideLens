@@ -10,7 +10,8 @@ final class PhoneCapture: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate
     private let recording = AVCaptureSession()
     private var direct: USBMicrophone?
     private var usbGain: Float = 1
-    private var usbRate = MicrophoneRate.studio
+    private var usbLimiter = true
+    private var usbRate: Int?
     private var floating = false
     private var camera: AVCaptureDeviceInput?
     private var microphone: AVCaptureDeviceInput?
@@ -41,7 +42,9 @@ final class PhoneCapture: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate
             for event in [AVCaptureSession.runtimeErrorNotification, AVCaptureSession.wasInterruptedNotification] {
                 let token = NotificationCenter.default.addObserver(forName: event, object: capture, queue: nil) {
                     [weak self] _ in
-                    self?.fail(sensor, message: "iPhone 的" + sensor.rawValue + "被中断，恢复后可在映伴中重新开启")
+                    self?.fail(sensor, message: sensor == .camera
+                        ? String(localized: "相机已中断，恢复后可在映伴中重新开启")
+                        : String(localized: "麦克风已中断，恢复后可在映伴中重新开启"))
                 }
                 observers.append(token)
             }
@@ -49,7 +52,7 @@ final class PhoneCapture: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate
         let token = NotificationCenter.default.addObserver(forName: AVAudioSession.interruptionNotification,
             object: AVAudioSession.sharedInstance(), queue: nil) { [weak self] note in
             if note.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt == AVAudioSession.InterruptionType.began.rawValue {
-                self?.fail(.mic, message: "麦克风被系统中断，请重新开启")
+                self?.fail(.mic, message: String(localized: "麦克风被系统中断，请重新开启"))
             }
         }
         observers.append(token)
@@ -82,15 +85,15 @@ final class PhoneCapture: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate
         }
     }
 
-    func setUSBGain(_ gain: Float) {
+    func setUSBGain(_ gain: Float, limiter: Bool) {
         queue.async { [self] in
             usbGain = gain
-            do { try direct?.setGain(gain) }
-            catch { fail(.mic, message: error.localizedDescription) }
+            usbLimiter = limiter
+            direct?.setGain(gain, limiter: limiter)
         }
     }
 
-    func setUSBRate(_ rate: MicrophoneRate) {
+    func setUSBRate(_ rate: Int?) {
         queue.async { [self] in usbRate = rate }
     }
 
@@ -117,7 +120,7 @@ final class PhoneCapture: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate
                     }
                 }
             } catch {
-                onError("镜头调节失败 · " + error.localizedDescription)
+                onError(String(localized: "镜头调节失败，\(error.localizedDescription)"))
                 reportLens(device, request: settings)
             }
         }
@@ -145,7 +148,7 @@ final class PhoneCapture: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate
                 do { try updatePlayback() }
                 catch {
                     floating = false
-                    completion("画中画音频会话启动失败 · " + error.localizedDescription)
+                    completion(String(localized: "画中画音频会话启动失败，\(error.localizedDescription)"))
                     return
                 }
             }
@@ -155,7 +158,8 @@ final class PhoneCapture: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate
 
     private func shutdown() {
         usbGain = 1
-        usbRate = .studio
+        usbLimiter = true
+        usbRate = nil
         if session.isRunning { session.stopRunning() }
         session.beginConfiguration()
         removeCamera()
@@ -177,7 +181,7 @@ final class PhoneCapture: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate
                 session.beginConfiguration()
                 removeCamera()
                 session.commitConfiguration()
-                onError("无法启动相机，请检查相机权限")
+                onError(String(localized: "无法启动相机，请检查相机权限"))
             }
         } else if session.isRunning { session.stopRunning() }
     }
@@ -204,7 +208,7 @@ final class PhoneCapture: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate
         guard let link,
               let device = AVCaptureDevice.default(.builtInWideAngleCamera, for: .video,
                                                    position: front ? .front : .back)
-        else { throw Feedback("这台设备没有可用的相机") }
+        else { throw Feedback(String(localized: "这台设备没有可用的相机")) }
         let next = try AVCaptureDeviceInput(device: device)
         let old = camera
         session.beginConfiguration()
@@ -212,13 +216,13 @@ final class PhoneCapture: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate
         if let old { session.removeInput(old) }
         guard session.canAddInput(next) else {
             if let old { session.addInput(old) }
-            throw Feedback("这枚镜头暂时不可用")
+            throw Feedback(String(localized: "这枚镜头暂时不可用"))
         }
         session.addInput(next)
         if old == nil {
             guard session.canAddOutput(video) else {
                 session.removeInput(next)
-                throw Feedback("相机输出不可用")
+                throw Feedback(String(localized: "相机输出不可用"))
             }
             session.addOutput(video)
         }
@@ -282,7 +286,7 @@ final class PhoneCapture: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate
             device.activeVideoMaxFrameDuration = duration
             return rate
         }
-        throw Feedback("镜头没有可用的 1080p 或 720p 视频格式")
+        throw Feedback(String(localized: "镜头没有可用的 1080p 或 720p 视频格式"))
     }
 
     private func configureMicrophone(enabled: Bool, usb: Bool) throws {
@@ -295,33 +299,37 @@ final class PhoneCapture: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate
         let route = AVAudioSession.sharedInstance()
         do {
             try route.setCategory(.playAndRecord, mode: .measurement, options: usb ? [] : [.mixWithOthers])
-            try route.setPreferredSampleRate(usb ? usbRate.hz : Sound.rate)
+            if usb {
+                if let usbRate { try route.setPreferredSampleRate(Double(usbRate)) }
+            } else {
+                try route.setPreferredSampleRate(Sound.rate)
+            }
             try route.setActive(true)
             if usb {
                 let monitor = USBMicrophone()
-                try monitor.start(gain: usbGain, level: onLevel) { [weak self, weak monitor] in
+                try monitor.start(gain: usbGain, limiter: usbLimiter, level: onLevel) { [weak self, weak monitor] in
                     self?.queue.async { [weak self, weak monitor] in
                         guard let self, let monitor, self.direct === monitor else { return }
-                        self.fail(.mic, message: "USB 音频已断开，已停止收音")
+                        self.fail(.mic, message: String(localized: "USB 音频已断开，已停止收音"))
                     }
                 }
                 direct = monitor
                 link?.send(.usbOutputRate(monitor.outputRate))
                 return
             }
-            guard let device = AVCaptureDevice.default(for: .audio) else { throw Feedback("没有可用的麦克风") }
+            guard let device = AVCaptureDevice.default(for: .audio) else { throw Feedback(String(localized: "没有可用的麦克风")) }
             let input = try AVCaptureDeviceInput(device: device)
-            guard recording.canAddInput(input) else { throw Feedback("无法连接麦克风") }
+            guard recording.canAddInput(input) else { throw Feedback(String(localized: "无法连接麦克风")) }
             recording.addInput(input)
             guard recording.canAddOutput(audio) else {
                 recording.removeInput(input)
-                throw Feedback("无法读取麦克风")
+                throw Feedback(String(localized: "无法读取麦克风"))
             }
             recording.addOutput(audio)
             microphone = input
             converter = PCMConverter()
             recording.startRunning()
-            if !recording.isRunning { throw Feedback("麦克风启动失败") }
+            if !recording.isRunning { throw Feedback(String(localized: "麦克风启动失败")) }
         } catch {
             removeMicrophone()
             try updatePlayback()
@@ -349,7 +357,7 @@ final class PhoneCapture: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate
 
     private func deactivateAudio() {
         do { try AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation) }
-        catch { onError("释放录音设备失败 · \(error.localizedDescription)") }
+        catch { onError(String(localized: "释放录音设备失败，\(error.localizedDescription)")) }
     }
 
     private func fail(_ sensor: Sensor, message: String) {

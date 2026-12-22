@@ -131,7 +131,7 @@ final class StreamPicture: NSObject, @MainActor AVPictureInPictureControllerDele
                microphone: Bool, allowCapture: Bool) {
         let cameraMain = preview.image != nil && (desktop.image == nil || layout.cameraPrimary)
         guard Self.supported, let anchor = (cameraMain ? preview : desktop).pictureSource, anchor.window != nil else {
-            onStop(false, "请等画面稳定后再开启画中画")
+            onStop(false, String(localized: "请等画面稳定后再开启画中画"))
             return
         }
         let source: AVPictureInPictureController.ContentSource
@@ -151,7 +151,7 @@ final class StreamPicture: NSObject, @MainActor AVPictureInPictureControllerDele
             source = .init(sampleBufferDisplayLayer: video.display, playbackDelegate: self)
             video.show(image)
         } else {
-            onStop(false, "画中画需要桌面或相机画面")
+            onStop(false, String(localized: "画中画需要桌面或相机画面"))
             return
         }
         let pip = AVPictureInPictureController(contentSource: source)
@@ -176,7 +176,7 @@ final class StreamPicture: NSObject, @MainActor AVPictureInPictureControllerDele
         timeout = Task { [weak self, weak pip] in
             do { try await Task.sleep(for: .seconds(5)) } catch { return }
             guard let self, let pip, self.controller === pip else { return }
-            self.finish("画中画启动超时，请重试")
+            self.finish(String(localized: "画中画启动超时，请重试"))
         }
     }
 
@@ -265,7 +265,7 @@ final class StreamPicture: NSObject, @MainActor AVPictureInPictureControllerDele
 
     func pictureInPictureController(_ controller: AVPictureInPictureController,
         failedToStartPictureInPictureWithError error: Error) {
-        finish("无法开启画中画 · " + error.localizedDescription)
+        finish(String(localized: "无法开启画中画，\(error.localizedDescription)"))
     }
 
     func pictureInPictureController(_ controller: AVPictureInPictureController,

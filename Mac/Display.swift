@@ -6,10 +6,23 @@ import OSLog
 enum DesktopMode: String, CaseIterable, Identifiable {
     case extend = "扩展", mirror = "镜像"
     var id: Self { self }
+    var label: String {
+        switch self {
+        case .extend: String(localized: "扩展")
+        case .mirror: String(localized: "镜像")
+        }
+    }
 }
 
 enum StreamQuality: String, CaseIterable {
     case best = "清晰", balanced = "均衡", fast = "流畅"
+    var label: String {
+        switch self {
+        case .best: String(localized: "清晰")
+        case .balanced: String(localized: "均衡")
+        case .fast: String(localized: "流畅")
+        }
+    }
     var bitrate: Int {
         switch self {
         case .best: 18_000_000
@@ -67,7 +80,7 @@ final class ExtendedDesktop {
     init() {
         let spec = CGVirtualDisplayDescriptor()
         spec.setDispatchQueue(.main)
-        spec.name = "映伴 · iPhone"
+        spec.name = String(localized: "映伴 iPhone")
         spec.vendorID = 0x534c
         spec.productID = 0x0101
         spec.serialNum = 0x534c0001
@@ -83,7 +96,7 @@ final class ExtendedDesktop {
         settings.hiDPI = 1
         settings.modes = [CGVirtualDisplayMode(width: UInt(points.width), height: UInt(points.height),
                                                refreshRate: Double(fps))]
-        guard monitor.apply(settings) else { throw Feedback("创建扩展桌面失败，请切换到镜像") }
+        guard monitor.apply(settings) else { throw Feedback(String(localized: "创建扩展桌面失败，请切换到镜像")) }
         // WindowServer publishes the scaled modes after the display appears.
         var stable = 0
         for _ in 0..<16 {
@@ -120,7 +133,7 @@ final class ExtendedDesktop {
             try await Task.sleep(for: .milliseconds(75))
         }
         guard CGDisplayIsActive(id) == 1, CGDisplayIsInMirrorSet(id) == 0 else {
-            throw Feedback("扩展屏未就绪，请重试或选择镜像")
+            throw Feedback(String(localized: "扩展屏未就绪，请重试或选择镜像"))
         }
     }
 }
@@ -212,7 +225,7 @@ final class DesktopFrames: NSObject, SCStreamOutput, SCStreamDelegate {
             // goes still, refresh just that final image with a fresh keyframe.
             self?.queue.asyncAfter(deadline: .now() + .milliseconds(100)) { [weak self] in
                 guard let self, self.running, self.latestID == id else { return }
-                guard !attempt else { self.failed("最后一帧编码失败，请重开副屏"); return }
+                guard !attempt else { self.failed(String(localized: "最后一帧编码失败，请重开副屏")); return }
                 self.encoder.invalidate()
                 self.recovering = true
                 self.pending = sample
@@ -319,7 +332,7 @@ final class DesktopFeed {
             if let display = content.displays.first(where: { $0.displayID == id }) { return display }
             try await Task.sleep(for: .milliseconds(100))
         }
-        throw Feedback("找不到所选显示器，请重新选择")
+        throw Feedback(String(localized: "找不到所选显示器，请重新选择"))
     }
 
     func stop(keepingScreen: Bool = false) {

@@ -11,18 +11,32 @@ final class SoundBuffer {
         var count = 0
         var primed = false
         var fraction = 0.0
+        var attenuation: Float = 1
+
+        // Catch each peak immediately, then ease back to unity over subsequent buffers.
+        static let release: Float = 1 - exp(-1 / (0.05 * Float(Sound.rate)))
+        mutating func limit(_ sample: Float) -> Float {
+            if abs(sample) * attenuation > Sound.ceiling {
+                attenuation = Sound.ceiling / abs(sample)
+            }
+            let output = sample * attenuation
+            attenuation += (1 - attenuation) * Self.release
+            return output
+        }
     }
     private let ring = OSAllocatedUnfairLock(initialState: Ring())
 
     @discardableResult
-    func append(_ pcm: Data, gain: Float) -> Double {
+    func append(_ pcm: Data, gain: Float, limiter: Bool = true) -> Double {
         var peak: Float = 0
         pcm.withUnsafeBytes { raw in
             let input = raw.bindMemory(to: Int16.self)
             ring.withLockUnchecked { r in
+                if !limiter || gain == 0 { r.attenuation = 1 }
                 var position = (r.head + r.count) % r.data.count
                 for value in input {
-                    let sample = SoundBuffer.limited(Float(value) * gain / 32768)
+                    let amplified = Float(value) * gain / 32768
+                    let sample = limiter ? r.limit(amplified) : amplified
                     r.data[position] = sample
                     peak = max(peak, abs(sample))
                     position = (position + 1) % r.data.count
@@ -34,16 +48,7 @@ final class SoundBuffer {
                 } else { r.count += input.count }
             }
         }
-        return Double(sqrt(peak))
-    }
-
-    // Leave ordinary speech unchanged, softening transients above the knee.
-    static func limited(_ input: Float) -> Float {
-        let magnitude = abs(input)
-        guard magnitude > 0.7 else { return input }
-        let excess = magnitude - 0.7
-        let level = 0.7 + 0.2 * excess / (0.2 + excess)
-        return input < 0 ? -level : level
+        return min(1, Double(sqrt(peak)))
     }
 
     func render(_ output: UnsafeMutablePointer<Float>, frames: Int, channels: Int = 2, sampleRate: Double = Sound.rate) {
@@ -120,48 +125,74 @@ final class MicrophoneOutput {
         return Int(value.rounded())
     }
 
-    static func rates(_ device: AudioDeviceID) -> [MicrophoneRate] {
+    struct Rates: Equatable {
+        let current: Int
+        let choices: [Int]
+
+        init(current: Int, ranges: [AudioValueRange]) {
+            self.current = current
+            var values: Set<Int> = [current]
+            for range in ranges {
+                if range.mMinimum == range.mMaximum {
+                    values.insert(Int(range.mMinimum.rounded()))
+                } else {
+                    // Continuous ranges have no discrete menu. Offer the standard clocks in that range.
+                    let clocks = [8000, 11025, 12000, 16000, 22050, 24000, 32000, 44100, 48000,
+                                  88200, 96000, 176400, 192000, 352800, 384000, 705600, 768000]
+                    for hz in clocks where (range.mMinimum...range.mMaximum).contains(Double(hz)) {
+                        values.insert(hz)
+                    }
+                }
+            }
+            choices = values.sorted()
+        }
+    }
+
+    static func rates(_ device: AudioDeviceID) -> Rates? {
+        guard let current = sampleRate(device) else { return nil }
+        var nominal = AudioObjectPropertyAddress(mSelector: kAudioDevicePropertyNominalSampleRate,
+            mScope: kAudioObjectPropertyScopeGlobal, mElement: kAudioObjectPropertyElementMain)
+        var writable: DarwinBoolean = false
         var address = AudioObjectPropertyAddress(mSelector: kAudioDevicePropertyAvailableNominalSampleRates,
             mScope: kAudioObjectPropertyScopeGlobal, mElement: kAudioObjectPropertyElementMain)
         var bytes: UInt32 = 0
-        guard AudioObjectGetPropertyDataSize(device, &address, 0, nil, &bytes) == noErr, bytes > 0 else { return [] }
+        guard AudioObjectIsPropertySettable(device, &nominal, &writable) == noErr, writable.boolValue,
+              AudioObjectGetPropertyDataSize(device, &address, 0, nil, &bytes) == noErr, bytes > 0 else {
+            return Rates(current: current, ranges: [])
+        }
         var ranges = [AudioValueRange](repeating: AudioValueRange(), count: Int(bytes) / MemoryLayout<AudioValueRange>.stride)
         let status = ranges.withUnsafeMutableBytes {
             AudioObjectGetPropertyData(device, &address, 0, nil, &bytes, $0.baseAddress!)
         }
-        guard status == noErr else { return [] }
-        return MicrophoneRate.allCases.filter { rate in
-            ranges.contains { $0.mMinimum <= rate.hz && rate.hz <= $0.mMaximum }
-        }
+        if status != noErr { return Rates(current: current, ranges: []) }
+        return Rates(current: current, ranges: Array(ranges.prefix(Int(bytes) / MemoryLayout<AudioValueRange>.stride)))
     }
 
     @MainActor
-    static func selectRate(_ rate: MicrophoneRate, on device: AudioDeviceID) async throws {
-        if sampleRate(device) == rate.rawValue { return }
+    static func selectRate(_ rate: Int, on device: AudioDeviceID) async throws {
+        if sampleRate(device) == rate { return }
         var address = AudioObjectPropertyAddress(mSelector: kAudioDevicePropertyNominalSampleRate,
             mScope: kAudioObjectPropertyScopeGlobal, mElement: kAudioObjectPropertyElementMain)
-        var writable: DarwinBoolean = false
-        guard rates(device).contains(rate),
-              AudioObjectIsPropertySettable(device, &address, &writable) == noErr, writable.boolValue else {
-            throw Feedback("这个设备无法切换到" + rate.label)
+        guard rates(device)?.choices.contains(rate) == true else {
+            throw Feedback(String(localized: "设备不支持这个采样率"))
         }
         var running: UInt32 = 0
         guard read(device, kAudioDevicePropertyDeviceIsRunningSomewhere, &running), running == 0 else {
-            throw Feedback("设备正被使用，请停止收音后再切换采样率")
+            throw Feedback(String(localized: "设备正被使用，请停止收音后再切换采样率"))
         }
-        var value = rate.hz
+        var value = Double(rate)
         let status = AudioObjectSetPropertyData(device, &address, 0, nil, UInt32(MemoryLayout<Float64>.size), &value)
-        guard status == noErr else { throw Feedback("采样率切换失败 · \(status)") }
+        guard status == noErr else { throw Feedback(String(localized: "采样率切换失败 (\(status))")) }
         for _ in 0..<30 {
-            if sampleRate(device) == rate.rawValue { return }
+            if sampleRate(device) == rate { return }
             try await Task.sleep(for: .milliseconds(50))
         }
-        throw Feedback("设备未切换到" + rate.label)
+        throw Feedback(String(localized: "设备没有切换到所选采样率"))
     }
 
     init(uid: String) throws {
         guard let selected = Self.devices().first(where: { $0.id == uid }) else {
-            throw Feedback("所选虚拟麦克风未连接，请刷新设备")
+            throw Feedback(String(localized: "所选虚拟麦克风未连接，请刷新设备"))
         }
         destination = selected
         var device = selected.objectID
@@ -171,7 +202,7 @@ final class MicrophoneOutput {
         var audioUnit: AudioUnit?
         guard let component = AudioComponentFindNext(nil, &desc),
               AudioComponentInstanceNew(component, &audioUnit) == noErr, let audioUnit else {
-            throw Feedback("无法启动系统音频输出")
+            throw Feedback(String(localized: "无法启动系统音频输出"))
         }
         unit = audioUnit
         do {
@@ -180,11 +211,11 @@ final class MicrophoneOutput {
             try Self.set(audioUnit, kAudioOutputUnitProperty_CurrentDevice, kAudioUnitScope_Global, &device)
             var bound: AudioDeviceID = 0
             try Self.get(audioUnit, kAudioOutputUnitProperty_CurrentDevice, kAudioUnitScope_Global, &bound)
-            guard bound == device else { throw Feedback("无法绑定到指定的音频设备") }
+            guard bound == device else { throw Feedback(String(localized: "无法绑定到指定的音频设备")) }
             var hardware = AudioStreamBasicDescription()
             try Self.get(audioUnit, kAudioUnitProperty_StreamFormat, kAudioUnitScope_Output, &hardware)
             let channels = hardware.mChannelsPerFrame
-            guard channels > 0, hardware.mSampleRate > 0 else { throw Feedback("虚拟麦克风格式不可用") }
+            guard channels > 0, hardware.mSampleRate > 0 else { throw Feedback(String(localized: "虚拟麦克风格式不可用")) }
             renderer = OutputRenderer(samples: samples, channels: Int(channels), rate: hardware.mSampleRate)
             var format = AudioStreamBasicDescription(mSampleRate: hardware.mSampleRate, mFormatID: kAudioFormatLinearPCM,
                 mFormatFlags: kAudioFormatFlagIsFloat | kAudioFormatFlagIsPacked,
@@ -197,9 +228,9 @@ final class MicrophoneOutput {
             }, inputProcRefCon: Unmanaged.passUnretained(renderer).toOpaque())
             try Self.set(audioUnit, kAudioUnitProperty_SetRenderCallback, kAudioUnitScope_Input, &callback)
             let initialization = AudioUnitInitialize(audioUnit)
-            guard initialization == noErr else { throw Feedback("麦克风初始化失败 · \(initialization)") }
+            guard initialization == noErr else { throw Feedback(String(localized: "麦克风初始化失败 (\(initialization))")) }
             let start = AudioOutputUnitStart(audioUnit)
-            guard start == noErr else { throw Feedback("无法输出到虚拟麦克风 · \(start)") }
+            guard start == noErr else { throw Feedback(String(localized: "无法输出到虚拟麦克风 (\(start))")) }
         } catch {
             AudioComponentInstanceDispose(audioUnit)
             throw error
@@ -211,7 +242,7 @@ final class MicrophoneOutput {
         let status = withUnsafeBytes(of: &value) {
             AudioUnitSetProperty(unit, property, scope, 0, $0.baseAddress, UInt32($0.count))
         }
-        if status != noErr { throw Feedback("无法配置虚拟麦克风 · \(status)") }
+        if status != noErr { throw Feedback(String(localized: "无法配置虚拟麦克风 (\(status))")) }
     }
 
     private static func get<T>(_ unit: AudioUnit, _ property: AudioUnitPropertyID,
@@ -220,7 +251,7 @@ final class MicrophoneOutput {
         let status = withUnsafeMutableBytes(of: &value) {
             AudioUnitGetProperty(unit, property, scope, 0, $0.baseAddress!, &size)
         }
-        if status != noErr { throw Feedback("无法配置虚拟麦克风 · \(status)") }
+        if status != noErr { throw Feedback(String(localized: "无法配置虚拟麦克风 (\(status))")) }
     }
 
     private static func candidate(_ objectID: AudioDeviceID) -> Device? {

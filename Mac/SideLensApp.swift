@@ -48,7 +48,7 @@ final class SideLensAppDelegate: NSObject, NSApplicationDelegate {
     private func updateDock() {
         let policy: NSApplication.ActivationPolicy = showInDock ? .regular : .accessory
         guard NSApp.activationPolicy() != policy else { return }
-        let window = NSApp.windows.first { $0.title == "映伴" && $0.isVisible }
+        let window = NSApp.windows.first { $0.title == String(localized: "映伴") && $0.isVisible }
         NSApp.setActivationPolicy(policy)
         window?.makeKeyAndOrderFront(nil)
     }
@@ -81,7 +81,7 @@ private struct MenuControls: View {
             openWindow(id: "control")
             DispatchQueue.main.async {
                 NSApp.activate(ignoringOtherApps: true)
-                if let window = NSApp.windows.first(where: { $0.title == "映伴" }) {
+                if let window = NSApp.windows.first(where: { $0.title == String(localized: "映伴") }) {
                     if window.isMiniaturized { window.deminiaturize(nil) }
                     window.makeKeyAndOrderFront(nil)
                 }
@@ -108,6 +108,8 @@ private struct MacHome: View {
     @State private var help = false
     @State private var advanced = false
     @State private var adjustCamera = false
+    @AppStorage("hasSeenChannelHint") private var hasSeenChannelHint = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @FocusState private var codeFocus: Bool
 
     var body: some View {
@@ -115,7 +117,8 @@ private struct MacHome: View {
             HStack(spacing: 12) {
                 Identity()
                 Spacer()
-                ConnectionBadge(label: session.connected ? "\(session.transport.rawValue) 已连接" : session.busy ? "连接中" : "未连接",
+                ConnectionBadge(label: session.connected ? String(localized: "\(session.transport.rawValue) 已连接") :
+                                    session.busy ? String(localized: "连接中") : String(localized: "未连接"),
                                 active: session.connected)
                 Button { help.toggle() } label: {
                     Image(systemName: "questionmark.circle").font(.system(size: 18)).foregroundStyle(Ink.muted)
@@ -152,9 +155,9 @@ private struct MacHome: View {
                     .background(RadialGradient(colors: [Ink.mint.opacity(0.085), .clear],
                                               center: .center, startRadius: 0, endRadius: 122))
                 VStack(spacing: 7) {
-                    Text(session.transport == .usb ? "用数据线连接 iPhone" : "正在寻找 iPhone")
+                    Text(session.transport == .usb ? String(localized: "用数据线连接 iPhone") : String(localized: "正在寻找 iPhone"))
                         .font(.system(size: 20, weight: .semibold))
-                    Text(session.transport == .usb ? "解锁并信任这台 Mac，在手机上打开映伴。" : "让两台设备加入同一网络，在手机上选择 Wi-Fi。")
+                    Text(session.transport == .usb ? String(localized: "解锁并信任这台 Mac，在手机上打开映伴。") : String(localized: "让两台设备加入同一网络，在手机上选择 Wi-Fi。"))
                         .foregroundStyle(Ink.muted).font(.system(size: 13)).multilineTextAlignment(.center)
                 }
             } else {
@@ -174,7 +177,7 @@ private struct MacHome: View {
                     HStack {
                         Label("已配对", systemImage: "checkmark.shield.fill").foregroundStyle(Ink.mint)
                         Spacer()
-                        Button(session.enterCode ? "使用已保存的配对" : "改用配对码") {
+                        Button(session.enterCode ? String(localized: "使用已保存的配对") : String(localized: "改用配对码")) {
                             session.enterCode.toggle()
                             session.code = ""
                         }.buttonStyle(.plain).disabled(session.busy)
@@ -217,7 +220,7 @@ private struct MacHome: View {
                 Image(systemName: "iphone").font(.system(size: 23)).foregroundStyle(Ink.mint)
                 VStack(alignment: .leading, spacing: 3) {
                     Text(session.peer).font(.system(size: 16, weight: .medium)).lineLimit(1)
-                    Text(session.directAccess ? "相机和麦克风可直接开启" : "开启相机和麦克风需手机确认")
+                    Text(session.directAccess ? String(localized: "相机和麦克风可直接开启") : String(localized: "开启相机和麦克风需手机确认"))
                         .font(.system(size: 12)).foregroundStyle(session.directAccess ? Ink.mint : Ink.muted)
                 }.help("点 iPhone 左上角的连接状态，在「已配对的 Mac」中更改授权")
                 Spacer()
@@ -241,13 +244,31 @@ private struct MacHome: View {
 
     private var features: some View {
         VStack(spacing: 0) {
+            if session.connected && !hasSeenChannelHint {
+                HStack(spacing: 12) {
+                    Image(systemName: "arrow.down")
+                        .font(.system(size: 16, weight: .bold)).frame(width: 40)
+                        .phaseAnimator([false, true]) { arrow, down in
+                            arrow.offset(y: down && !reduceMotion ? 4 : 0)
+                                .opacity(down && reduceMotion ? 0.5 : 1)
+                        } animation: { _ in .easeInOut(duration: 0.65) }
+                        .accessibilityHidden(true)
+                    Text("点击左侧图标，开启或关闭对应功能").font(.system(size: 13, weight: .medium))
+                    Spacer(minLength: 0)
+                    Button { hasSeenChannelHint = true } label: {
+                        Image(systemName: "xmark").frame(width: 24, height: 24).contentShape(Rectangle())
+                    }.buttonStyle(.plain).accessibilityLabel("关闭提示")
+                }
+                .foregroundStyle(Ink.mint).padding(.horizontal, 16).padding(.top, 12)
+            }
             row(icon: "display", color: Ink.mint, label: "副屏",
-                detail: session.screenOn ? "\(session.settings.mode.rawValue)  ·  \(session.desktopInfo)" : session.settings.mode == .extend ? "可拖入窗口" : "同步 Mac 屏幕",
+                detail: session.screenOn ? session.settings.mode.label + "  " + session.desktopInfo :
+                    session.settings.mode == .extend ? String(localized: "可拖入窗口") : String(localized: "同步 Mac 屏幕"),
                 enabled: session.screenOn, action: { $0 ? session.startScreen() : session.stopScreen() }) {
                 HStack(spacing: 6) {
                     Picker("显示方式", selection: $session.settings.mode) {
-                        ForEach(DesktopMode.allCases) { Text($0.rawValue).tag($0) }
-                    }.labelsHidden().pickerStyle(.segmented).frame(width: 112)
+                        ForEach(DesktopMode.allCases) { Text($0.label).tag($0) }
+                    }.labelsHidden().pickerStyle(.segmented).fixedSize()
                     Button { advanced.toggle() } label: {
                         Image(systemName: "slider.horizontal.3").font(.system(size: 14))
                             .foregroundStyle(Ink.muted).frame(width: 22, height: 25).contentShape(Rectangle())
@@ -256,7 +277,7 @@ private struct MacHome: View {
                 }
             }
             rule
-            row(icon: "video", color: Ink.ice, label: "摄像头", detail: cameraDetail, enabled: session.camera,
+            row(icon: session.camera ? "video.fill" : "video.slash", color: Ink.ice, label: "摄像头", detail: cameraDetail, enabled: session.camera,
                 action: { session.request(.camera, enable: $0) }) {
                 outputMenu(.camera)
                 Button { adjustCamera.toggle() } label: {
@@ -268,9 +289,11 @@ private struct MacHome: View {
                     .popover(isPresented: $adjustCamera) { lensSettings }
             }
             rule
-            row(icon: "mic", color: Ink.amber, label: "麦克风", detail: micDetail, enabled: session.microphone,
+            row(icon: session.microphone ? "mic.fill" : "mic.slash", color: Ink.amber, label: "麦克风", detail: micDetail, enabled: session.microphone,
                 action: { session.request(.mic, enable: $0) }) {
-                if session.microphone {
+                if session.microphone && session.muted {
+                    Text("已静音").font(.caption).foregroundStyle(Ink.amber)
+                } else if session.microphone {
                     MicrophoneActivity(meter: session.micMeter).frame(width: 48)
                 }
                 outputMenu(.mic)
@@ -278,12 +301,12 @@ private struct MacHome: View {
             VStack(alignment: .leading, spacing: 10) {
                 HStack(spacing: 9) {
                     Button { session.muted.toggle() } label: {
-                        Image(systemName: session.muted ? "mic.slash.fill" : "mic.fill")
+                        Image(systemName: session.muted ? "speaker.slash.fill" : "speaker.wave.2.fill")
                             .foregroundStyle(session.muted ? Ink.amber : Ink.muted)
                             .frame(width: 22, height: 22)
                     }
-                    .buttonStyle(.plain).accessibilityLabel(session.muted ? "取消静音" : "静音")
-                    .help(session.muted ? "取消静音，恢复设定的增益" : "静音并保留增益")
+                    .buttonStyle(.plain).accessibilityLabel(session.muted ? String(localized: "取消静音") : String(localized: "静音"))
+                    .help(session.muted ? String(localized: "取消静音，恢复设定的增益") : String(localized: "静音并保留增益"))
                     Slider(value: $session.gainDB, in: Sound.gainDB, step: 1)
                         .tint(Ink.amber).accessibilityLabel("麦克风增益")
                         .accessibilityValue(Sound.gainText(session.gainDB))
@@ -300,44 +323,61 @@ private struct MacHome: View {
                     Button { session.gainDB = 0 } label: { Image(systemName: "arrow.counterclockwise") }
                         .buttonStyle(.plain).help("恢复到 0 dB").accessibilityLabel("复位增益")
                 }
-                HStack(spacing: 10) {
-                    Text("采样率").foregroundStyle(Ink.muted)
-                    Picker("采样率", selection: Binding(get: { session.preferredRate }, set: session.chooseRate)) {
-                        ForEach(MicrophoneRate.allCases) { rate in
-                            Text(rate.label).tag(rate)
-                                .disabled(!session.usesUSBMicrophone && !session.supportedRates.contains(rate))
-                        }
-                    }.labelsHidden().pickerStyle(.segmented).frame(width: 192)
-                        .disabled(session.actualRate == nil || session.microphone || session.requested == .mic || session.changingRate)
+                HStack(spacing: 8) {
+                    if let rates = session.rates, !session.usesUSBMicrophone || session.offersUSBMicrophone {
+                        rateControl(rates)
+                    }
+                    Button { session.limiterEnabled.toggle() } label: {
+                        Label("限幅器", systemImage: session.limiterEnabled ? "checkmark.shield.fill" : "shield")
+                            .font(.system(size: 12, weight: .medium))
+                            .foregroundStyle(session.limiterEnabled ? Ink.amber : Ink.muted)
+                            .padding(.horizontal, 9).frame(height: 26)
+                            .background(session.limiterEnabled ? Ink.amber.opacity(0.14) : .white.opacity(0.05), in: Capsule())
+                            .contentShape(Capsule())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityValue(session.limiterEnabled ? String(localized: "开启") : String(localized: "关闭"))
+                    .accessibilityAddTraits(session.limiterEnabled ? .isSelected : [])
+                    .help("限制突然的音量峰值，保留正常说话的音量")
                     Spacer(minLength: 0)
                     if session.microphone {
                         MicrophonePeak(meter: session.micMeter)
                     }
                 }
-                Text(rateStatus).foregroundStyle(Ink.muted).fixedSize(horizontal: false, vertical: true)
             }
-            .font(.system(size: 12)).padding(.leading, 28).padding(.trailing, 20).padding(.bottom, 15)
+            .font(.system(size: 12)).padding(.horizontal, 20).padding(.bottom, 16)
         }
         .background(Ink.panel, in: RoundedRectangle(cornerRadius: 20))
         .overlay(RoundedRectangle(cornerRadius: 20).stroke(Ink.rule))
     }
 
-    private var rateStatus: String {
-        guard let actual = session.actualRate else { return "选择在线的输出设备后可设置采样率" }
-        if session.changingRate { return "正在切换采样率" }
-        let label = MicrophoneRate(rawValue: actual)?.label ?? "\(actual) Hz"
-        var status = "实际输出 " + label
-        if let phone = session.phoneRate, phone != actual {
-            status += " · 手机 \(phone) Hz"
+    @ViewBuilder private func rateControl(_ rates: MicrophoneOutput.Rates) -> some View {
+        let busy = session.microphone || session.requested == .mic || session.changingRate
+        if rates.choices.count > 2 {
+            Picker("采样率", selection: Binding(get: { rates.current }, set: session.chooseRate)) {
+                ForEach(rates.choices, id: \.self) { hz in Text(verbatim: "\(hz) Hz").tag(hz) }
+            }.labelsHidden().fixedSize().disabled(busy)
+                .help("关闭麦克风后可切换采样率")
+        } else {
+            HStack(spacing: 2) {
+                ForEach(rates.choices, id: \.self) { hz in
+                    if hz == rates.current {
+                        Text(verbatim: "\(hz) Hz").foregroundStyle(Ink.mint)
+                            .padding(.horizontal, 9).frame(height: 24)
+                            .background(Ink.mint.opacity(0.13), in: Capsule())
+                            .accessibilityAddTraits(.isSelected)
+                    } else {
+                        Button { session.chooseRate(hz) } label: {
+                            Text(verbatim: "\(hz) Hz").foregroundStyle(Ink.muted)
+                                .padding(.horizontal, 9).frame(height: 24).contentShape(Capsule())
+                        }.buttonStyle(.plain).disabled(busy)
+                            .help("关闭麦克风后可切换采样率")
+                    }
+                }
+            }
+            .monospacedDigit().padding(2).background(.white.opacity(0.045), in: Capsule())
+            .accessibilityElement(children: .contain).accessibilityLabel("采样率")
         }
-        if !session.supportedRates.contains(.studio) && session.preferredRate == .studio {
-            status += " · 48 kHz 请在「输出」选支持的设备"
-        } else if session.microphone {
-            status += " · 关闭麦克风后可切换采样率"
-        } else if session.usesUSBMicrophone {
-            status += " · 开启收音时向 iPhone 请求所选采样率"
-        }
-        return status
     }
 
     private var lensSettings: some View {
@@ -366,42 +406,27 @@ private struct MacHome: View {
             }
             Toggle("锁定对焦和曝光", isOn: lens.locked).toggleStyle(.switch)
                 .accessibilityLabel("锁定对焦和曝光")
-        }.monospacedDigit().padding(20).frame(width: 320)
+        }.monospacedDigit().padding(20).frame(width: 362)
     }
 
     private func outputMenu(_ sensor: Sensor) -> some View {
         let isVideo = sensor == .camera
-        let current = isVideo ? session.cameraID : session.microphoneID
-        let title = isVideo ? "摄像头输出" : "麦克风输出"
+        let title = isVideo ? String(localized: "摄像头输出") : String(localized: "麦克风输出")
         return Menu {
-            Picker(title, selection: Binding(get: { current }, set: { id in
-                if isVideo { session.selectCamera(id) } else { session.selectMicrophone(id) }
-            })) {
-                if isVideo {
-                    if !session.cameras.contains(where: { $0.id == SideLensCamera.uid }) {
-                        Text("SideLens Camera · 待启用").tag(SideLensCamera.uid)
-                    }
-                    if session.cameraDestination == nil && current != SideLensCamera.uid {
-                        Text("所选摄像头已离线").tag(current).disabled(true)
-                    }
-                    ForEach(session.cameras) { device in Text(device.name).tag(device.id) }
-                } else {
-                    Text(session.usbAudioAvailable ? "iPhone · USB 直连" : "iPhone · USB 直连（待启用）")
-                        .tag(MicrophoneOutput.usbRouteID)
-                        .disabled(!session.canUseUSBMicrophone && !session.usesUSBMicrophone)
-                    if !session.microphones.contains(where: { $0.id == MicrophoneOutput.uid }) {
-                        Text("SideLens Mic 2ch · 待载入").tag(MicrophoneOutput.uid)
-                    }
-                    if session.micDestination == nil && current != MicrophoneOutput.uid && !session.usesUSBMicrophone {
-                        Text("所选麦克风已离线").tag(current).disabled(true)
-                    }
-                    ForEach(session.microphones) { device in
-                        let rate = MicrophoneOutput.sampleRate(device.objectID).flatMap(MicrophoneRate.init(rawValue:))
-                        Text(device.name + (rate.map { " · " + $0.label } ?? "")).tag(device.id)
+            if isVideo {
+                ForEach(session.cameras) { device in
+                    destination(device.name, selected: session.cameraID == device.id) { session.selectCamera(device.id) }
+                }
+            } else {
+                if session.offersUSBMicrophone {
+                    destination(String(localized: "iPhone USB 输入"), selected: session.usesUSBMicrophone) {
+                        session.selectMicrophone(MicrophoneOutput.usbRouteID)
                     }
                 }
+                ForEach(session.microphones) { device in
+                    destination(device.name, selected: session.microphoneID == device.id) { session.selectMicrophone(device.id) }
+                }
             }
-            .pickerStyle(.inline)
             Divider()
             Button("刷新设备") { session.refreshDevices() }
             if isVideo {
@@ -422,49 +447,62 @@ private struct MacHome: View {
         .help(title).accessibilityLabel(title)
     }
 
-    private var cameraDetail: String {
-        if session.requested == .camera { return session.directAccess || session.camera ? "正在切换" : "等待 iPhone 确认" }
-        if session.cameraLive { return "\(session.cameraName) · 已输出" }
-        if session.cameraDestination == nil {
-            return session.camera ? "仅预览 · 请选可用设备" : "\(session.cameraName) · 未启用"
+    private func destination(_ name: String, selected: Bool, select: @escaping () -> Void) -> some View {
+        Toggle(isOn: Binding(get: { selected }, set: { if $0 { select() } })) {
+            Text(verbatim: name)
         }
-        if session.camera { return "仅预览 · 尚未输出" }
+    }
+
+    private var cameraDetail: String {
+        if session.requested == .camera {
+            return session.directAccess || session.camera ? String(localized: "正在切换") : String(localized: "等待 iPhone 确认")
+        }
+        if session.camera && !session.cameraLive { return String(localized: "仅预览") }
         return session.cameraName
     }
 
     private var micDetail: String {
-        if session.requested == .mic { return session.directAccess || session.microphone ? "正在切换" : "等待 iPhone 确认" }
-        if session.microphone && session.muted { return "已静音 · " + session.microphoneName }
-        if session.usesUSBMicrophone {
-            if session.micLive { return "iPhone · USB 直连中" }
-            return session.canUseUSBMicrophone ? session.microphoneName : session.usbAudioHelp
+        if session.requested == .mic {
+            return session.directAccess || session.microphone ? String(localized: "正在切换") : String(localized: "等待 iPhone 确认")
         }
-        if session.micLive { return "\(session.microphoneName) · 已输出" }
-        if session.microphone { return "手机收音中 · 尚未输出" }
-        return session.micDestination == nil ? "\(session.microphoneName) · 未载入" : session.microphoneName
+        if session.microphone && !session.micLive { return String(localized: "未输出") }
+        return session.microphoneName
     }
 
-    private var rule: some View { Rectangle().fill(Ink.rule).frame(height: 1).padding(.leading, 65) }
+    private var rule: some View { Rectangle().fill(Ink.rule).frame(height: 1).padding(.leading, 68) }
 
-    private func row<Content: View>(icon: String, color: Color, label: String, detail: String, enabled: Bool,
+    private func row<Content: View>(icon: String, color: Color, label: LocalizedStringKey, detail: String, enabled: Bool,
                                     action: @escaping (Bool) -> Void,
                                     @ViewBuilder extra: () -> Content) -> some View {
         HStack(spacing: 12) {
-            Image(systemName: icon).font(.system(size: 17, weight: .medium))
-                .foregroundStyle(color).frame(width: 37, height: 37)
-                .background(color.opacity(0.105), in: RoundedRectangle(cornerRadius: 12))
+            Button {
+                if !hasSeenChannelHint { hasSeenChannelHint = true }
+                action(!enabled)
+            } label: {
+                Image(systemName: icon)
+                    .font(.system(size: 18, weight: .medium))
+                    .foregroundStyle(enabled ? color : .white.opacity(0.82))
+                    .frame(width: 40, height: 40)
+                    .background(enabled ? color.opacity(0.16) : .clear, in: Circle())
+                    .overlay(Circle().stroke(enabled ? color.opacity(0.22) : Ink.rule))
+                    .contentShape(Circle())
+            }
+            .buttonStyle(.plain)
+            .disabled(!session.connected || (icon != "display" && session.requested != nil))
+            .accessibilityLabel(label)
+            .accessibilityValue(enabled ? String(localized: "开启") : String(localized: "关闭"))
+            .accessibilityAddTraits(enabled ? .isSelected : [])
+            .help(enabled ? String(localized: "点击关闭") : String(localized: "点击开启"))
+            .animation(reduceMotion ? nil : .easeOut(duration: 0.15), value: enabled)
             VStack(alignment: .leading, spacing: 4) {
                 Text(label).font(.system(size: 15, weight: .medium))
-                Text(detail).font(.system(size: 12)).foregroundStyle(Ink.muted)
+                Text(verbatim: detail).font(.system(size: 12)).foregroundStyle(Ink.muted)
                     .lineLimit(2).minimumScaleFactor(0.9).fixedSize(horizontal: false, vertical: true)
             }
             Spacer(minLength: 0)
             extra()
-            Toggle(label, isOn: Binding(get: { enabled }, set: action)).labelsHidden()
-                .toggleStyle(.switch).controlSize(.small)
-                .disabled(!session.connected || (icon != "display" && session.requested != nil))
         }
-        .padding(.horizontal, 16).padding(.vertical, 14)
+        .padding(.horizontal, 16).padding(.vertical, 13)
     }
 
     private var displaySettings: some View {
@@ -482,12 +520,12 @@ private struct MacHome: View {
                 ForEach([30, 60, 120], id: \.self) { Text("\($0)").tag($0) }
             }.pickerStyle(.segmented)
             Picker("画质", selection: $session.settings.quality) {
-                ForEach(StreamQuality.allCases, id: \.self) { Text($0.rawValue).tag($0) }
+                ForEach(StreamQuality.allCases, id: \.self) { Text($0.label).tag($0) }
             }.pickerStyle(.segmented)
             if session.screenOn {
                 let options = session.settings.constrained(to: session.capabilities)
                 VStack(alignment: .leading, spacing: 5) {
-                    Text("\(session.codec) · 目标 \(options.fps) fps · \(options.quality.bitrate / 1_000_000) Mbps")
+                    Text(verbatim: "\(session.codec)   \(options.fps) fps   \(options.quality.bitrate / 1_000_000) Mbps")
                     PlaybackActivity(meter: session.playback)
                     Text("每 5 秒更新。桌面静止时按需发送，收帧间隔会变长。")
                         .foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
@@ -498,7 +536,7 @@ private struct MacHome: View {
                 WirelessSettings(mode: session.wireless)
             }
         }
-        .padding(20).frame(width: 320)
+        .padding(20).frame(width: 362)
     }
 
     private var feedback: some View {
@@ -518,7 +556,7 @@ private struct MacHome: View {
             Text("如何使用映伴").font(.headline)
             Text("USB 或 Wi-Fi 配对一次即可。轻点手机左上角的连接状态，可允许这台 Mac 直接开启相机和麦克风。")
             Text("副屏可在系统设置里排列。轻点主画面显示控制栏。轻点小窗交换画面，拖动小窗可移到四角。隐藏小窗后两路仍会传输。")
-            Text("点「输出」选择设备。在会议软件或 OBS 中选择对应的输入。")
+            Text("点击左侧图标开启或关闭功能。点「输出」选择设备，再在会议软件或 OBS 中选择同名输入。")
             Text("USB 直连收音需先在「音频 MIDI 设置」启用 iPhone，再连接映伴。手机播放的其他声音也可能传给 Mac。启用或停用后请核对默认输入。")
             Divider()
             Label(session.cameraName, systemImage: session.cameraDestination != nil ? "checkmark.circle.fill" : "exclamationmark.circle")
@@ -538,7 +576,7 @@ private struct MacHome: View {
         }
         .font(.system(size: 13)).lineSpacing(3)
         .fixedSize(horizontal: false, vertical: true)
-        .padding(22).frame(width: 318).onAppear { session.refreshDevices() }
+        .padding(22).frame(width: 360).onAppear { session.refreshDevices() }
     }
 }
 
@@ -584,11 +622,11 @@ private struct PlaybackActivity: View {
     var body: some View {
         if let stats = meter.latest {
             if let submitted = stats.pipFrames {
-                Text(String(format: "手机实收 %.1f · 画中画提交 %.1f fps", stats.received, Double(submitted) / stats.elapsed))
+                Text(String(format: String(localized: "手机实收 %.1f   画中画提交 %.1f fps"), stats.received, Double(submitted) / stats.elapsed))
             } else {
-                Text(String(format: "手机实收 %.1f · 显示 %.1f fps", stats.received, stats.displayed))
+                Text(String(format: String(localized: "手机实收 %.1f   显示 %.1f fps"), stats.received, stats.displayed))
             }
-            Text(String(format: "收帧间隔 P95 %.1f ms · 超过 50 ms 共 %d 次", stats.p95, stats.stalls))
+            Text(String(format: String(localized: "收帧间隔 P95 %.1f ms   超过 50 ms 共 %d 次"), stats.p95, stats.stalls))
         }
     }
 }

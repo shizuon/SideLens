@@ -1,0 +1,5 @@
+"CFBundleDisplayName" = "映伴";
+"CFBundleName" = "映伴";
+"NSCameraUsageDescription" = "开启摄像头时，向已连接的 Mac 发送取景画面。";
+"NSLocalNetworkUsageDescription" = "在同一局域网发现设备，通过配对后传输桌面、摄像头和声音。";
+"NSMicrophoneUsageDescription" = "开启麦克风时，向已连接的 Mac 发送声音。";

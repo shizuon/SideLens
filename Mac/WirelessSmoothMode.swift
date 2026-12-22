@@ -29,17 +29,17 @@ final class WirelessSmoothMode: ObservableObject {
     var canRemove: Bool { connection == nil && !enabled }
     var message: String {
         switch state {
-        case .active: return "已暂停 AWDL，隔空投送和接力可能暂时不可用。"
-        case .connecting: return "正在通过助手暂停 AWDL…"
-        case .alreadyDown: return "AWDL 原已关闭，断开后保持原状。"
-        case .restoring: return "正在恢复 AWDL…"
+        case .active: return String(localized: "已暂停 AWDL，隔空投送和接力可能暂时不可用。")
+        case .connecting: return String(localized: "正在通过助手暂停 AWDL…")
+        case .alreadyDown: return String(localized: "AWDL 原已关闭，断开后保持原状。")
+        case .restoring: return String(localized: "正在恢复 AWDL…")
         case .failed(let text): return text
         case .idle:
-            guard canRegister else { return "无线助手需要使用同一 Apple 开发团队签名的正式构建。" }
+            guard canRegister else { return String(localized: "无线助手需要使用同一 Apple 开发团队签名的正式构建。") }
             switch status {
-            case .enabled: return "无线投屏时暂停 AWDL，断开后恢复。期间隔空投送和接力可能不可用。"
-            case .requiresApproval: return "请在「登录项与扩展」允许映伴在后台运行。"
-            default: return "首次安装需管理员批准。启用后会在无线投屏时暂停 AWDL，可能影响隔空投送和接力。"
+            case .enabled: return String(localized: "无线投屏时暂停 AWDL，断开后恢复。期间隔空投送和接力可能不可用。")
+            case .requiresApproval: return String(localized: "请在「登录项与扩展」允许映伴在后台运行。")
+            default: return String(localized: "首次安装需管理员批准。启用后会在无线投屏时暂停 AWDL，可能影响隔空投送和接力。")
             }
         }
     }
@@ -51,7 +51,7 @@ final class WirelessSmoothMode: ObservableObject {
             try helper.register()
         } catch {
             if helper.status != .requiresApproval && helper.status != .enabled {
-                fail("无线助手注册失败：\(error.localizedDescription)")
+                fail(String(localized: "无线助手注册失败：\(error.localizedDescription)"))
                 return
             }
         }
@@ -80,7 +80,7 @@ final class WirelessSmoothMode: ObservableObject {
             state = .idle
             refresh()
         } catch {
-            fail("移除无线助手失败：\(error.localizedDescription)")
+            fail(String(localized: "移除无线助手失败：\(error.localizedDescription)"))
         }
     }
 
@@ -161,9 +161,9 @@ final class WirelessSmoothMode: ObservableObject {
                     self.state = .alreadyDown
                     self.reconcile()
                 case .restoreFailed:
-                    self.fail("AWDL 恢复失败，助手正在重试。")
+                    self.fail(String(localized: "AWDL 恢复失败，助手正在重试。"))
                 default:
-                    self.fail("无线助手无法暂停 AWDL，继续普通投屏。")
+                    self.fail(String(localized: "无线助手无法暂停 AWDL，继续普通投屏。"))
                 }
             }
         }
@@ -171,7 +171,7 @@ final class WirelessSmoothMode: ObservableObject {
 
     private func lost(_ client: NSXPCConnection?) {
         guard let client, connection === client else { return }
-        fail("无线助手连接中断，请检查后台授权后重试。")
+        fail(String(localized: "无线助手连接中断，请检查后台授权后重试。"))
         refresh()
     }
 

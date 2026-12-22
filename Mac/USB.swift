@@ -22,10 +22,10 @@ enum Usbmux {
 
         var errorDescription: String? {
             switch self {
-            case .noDevice: return "请用数据线连接设备并解锁"
-            case .refused: return "请打开手机上的「映伴」，选择 USB"
-            case .result(let code): return "USB 连接失败，错误 \(code)"
-            case .protocolError(let detail): return "USB 应答异常 · \(detail)"
+            case .noDevice: return String(localized: "请用数据线连接设备并解锁")
+            case .refused: return String(localized: "请打开手机上的「映伴」，选择 USB")
+            case .result(let code): return String(localized: "USB 连接失败，错误 \(code)")
+            case .protocolError(let detail): return String(localized: "USB 应答异常：\(detail)")
             }
         }
     }
@@ -37,7 +37,7 @@ enum Usbmux {
         defer { conn.cancel() }
         try await send(["MessageType": "ListDevices"], on: conn)
         let reply = try await readMessage(on: conn)
-        guard let entries = reply["DeviceList"] as? [[String: Any]] else { throw Failure.protocolError("无法读取设备列表") }
+        guard let entries = reply["DeviceList"] as? [[String: Any]] else { throw Failure.protocolError(String(localized: "无法读取设备列表")) }
         return entries.compactMap {
             device(fromProperties: $0["Properties"] as? [String: Any] ?? [:])
         }
@@ -57,7 +57,7 @@ enum Usbmux {
             ], on: conn)
             let reply = try await readMessage(on: conn)
             guard reply["MessageType"] as? String == "Result" else {
-                throw Failure.protocolError("unexpected reply to Connect")
+                throw Failure.protocolError(String(localized: "USB 连接应答异常"))
             }
             switch reply["Number"] as? Int ?? -1 {
             case 0: break
@@ -88,13 +88,13 @@ enum Usbmux {
         let header = try await receive(exactly: 4, on: conn)
         let length = Int(UInt32(bigEndian: header.withUnsafeBytes { $0.loadUnaligned(as: UInt32.self) }))
         guard length > 0, length < 1 << 16 else {
-            throw Failure.protocolError("bad lockdown reply length \(length)")
+            throw Failure.protocolError(String(localized: "设备名称应答长度无效 \(length)"))
         }
         let body = try await receive(exactly: length, on: conn)
         guard let plist = try? PropertyListSerialization.propertyList(from: body, format: nil)
                 as? [String: Any],
               let name = plist["Value"] as? String, !name.isEmpty else {
-            throw Failure.protocolError("lockdown GetValue(DeviceName) not answered")
+            throw Failure.protocolError(String(localized: "无法读取设备名称"))
         }
         return name
     }
@@ -151,13 +151,13 @@ enum Usbmux {
         let header = try await receive(exactly: 16, on: conn)
         let total = Int(UInt32(littleEndian: header.withUnsafeBytes { $0.loadUnaligned(as: UInt32.self) }))
         guard total >= 16, total < 1 << 20 else {
-            throw Failure.protocolError("bad message length \(total)")
+            throw Failure.protocolError(String(localized: "USB 消息长度无效 \(total)"))
         }
         guard total > 16 else { return [:] }
         let body = try await receive(exactly: total - 16, on: conn)
         guard let plist = try? PropertyListSerialization.propertyList(from: body, format: nil)
                 as? [String: Any] else {
-            throw Failure.protocolError("non-dictionary message")
+            throw Failure.protocolError(String(localized: "USB 消息格式无效"))
         }
         return plist
     }
@@ -176,7 +176,7 @@ enum Usbmux {
                 if let data, data.count == count {
                     cont.resume(returning: data)
                 } else {
-                    cont.resume(throwing: error ?? Failure.protocolError("socket closed"))
+                    cont.resume(throwing: error ?? Failure.protocolError(String(localized: "USB 连接已关闭")))
                 }
             }
         }

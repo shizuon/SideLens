@@ -76,7 +76,7 @@ final class PhoneSession: ObservableObject {
             stats = PlaybackStats()
         }
         picture.onHomeUnavailable = { [weak self] in
-            self?.error = "画中画已启动，请上滑返回主屏幕"
+            self?.error = String(localized: "画中画已启动，请上滑返回主屏幕")
         }
         picture.onStop = { [weak self] returning, failure in
             guard let self else { return }
@@ -175,7 +175,7 @@ final class PhoneSession: ObservableObject {
                 self.picture.start(desktop: self.monitor, preview: self.preview, layout: self.layout,
                                    front: self.front, microphone: self.mic, allowCapture: self.directAccess)
                 if self.camera && !self.cameraSession.supportsMultitaskingCamera {
-                    self.error = "这台 iPhone 暂不支持画中画相机，切到其他应用时相机可能暂停"
+                    self.error = String(localized: "这台 iPhone 暂不支持画中画相机，切到其他应用时相机可能暂停")
                 }
             }
         }
@@ -223,7 +223,7 @@ final class PhoneSession: ObservableObject {
             listener = server
             if transport == .wifi {
                 let record = NWTXTRecord(["phone": pairings.identity.uuidString])
-                server.service = NWListener.Service(name: "映伴 · " + UIDevice.current.model,
+                server.service = NWListener.Service(name: String(localized: "映伴 \(UIDevice.current.model)"),
                                                     type: Transport.service, txtRecord: record)
             }
             server.stateUpdateHandler = { [weak self, weak server] state in
@@ -233,7 +233,7 @@ final class PhoneSession: ObservableObject {
                     case .ready: self.waiting = true
                     case .failed(let fault), .waiting(let fault):
                         self.waiting = false
-                        self.error = "无法等待连接 · " + fault.localizedDescription
+                        self.error = String(localized: "无法等待连接，\(fault.localizedDescription)")
                     default: break
                     }
                 }
@@ -249,7 +249,7 @@ final class PhoneSession: ObservableObject {
                 }
             }
             server.start(queue: .main)
-        } catch { self.error = "开启连接失败 · \(error.localizedDescription)" }
+        } catch { self.error = String(localized: "开启连接失败，\(error.localizedDescription)") }
     }
 
     private func accept(_ connection: NWConnection) {
@@ -274,7 +274,7 @@ final class PhoneSession: ObservableObject {
             reset()
             if foreground {
                 listen()
-                if !reason.isEmpty { error = pairing ? "配对失败，请使用新的配对码" : reason }
+                if !reason.isEmpty { error = pairing ? String(localized: "配对失败，请使用新的配对码") : reason }
             }
         }
         link.start()
@@ -283,7 +283,7 @@ final class PhoneSession: ObservableObject {
     private func identify(_ event: Message) {
         guard let link = activeLink, let nonce = challenge, let size,
               case .identify(let id, let name, let proof) = event else {
-            activeLink?.close("请更新两端的映伴后重试")
+            activeLink?.close(String(localized: "请更新两端的映伴后重试"))
             return
         }
         do {
@@ -370,31 +370,36 @@ final class PhoneSession: ObservableObject {
         guard connected else { identify(event); return }
         switch event {
         case .display(let enabled, let name):
-            if enabled { screenOn = true; title = name; startReporting() }
+            if enabled {
+                screenOn = true
+                title = name == "扩展" ? String(localized: "扩展") : String(localized: "镜像")
+                startReporting()
+            }
             else { clearDesktop() }
         case .requestSensor(let sensor, let enabled):
-            guard pending == nil && confirm == nil else { activeLink?.send(.notice("请先处理手机上的请求")); return }
+            guard pending == nil && confirm == nil else { activeLink?.send(.notice(String(localized: "请先处理手机上的请求"))); return }
             if isOn(sensor) == enabled { report() }
             else if !enabled { toggle(sensor) }
-            else if !canStart(sensor) { activeLink?.send(.notice("请先回到 iPhone 上的映伴，再开启" + sensor.rawValue)) }
+            else if !canStart(sensor) { activeLink?.send(.notice(String(localized: "请先回到 iPhone 上的映伴，再开启采集"))) }
             else if directAccess { toggle(sensor) }
             else { confirm = sensor }
         case .lens(let next) where next.valid:
             if camera { setLens(next) }
-        case .microphoneRate(let rate) where transport == .usb:
+        case .microphoneRate(let rate) where transport == .usb && (8000...192000).contains(rate):
             cameraSession.setUSBRate(rate)
-        case .microphoneGain(let gain) where transport == .usb && Sound.gainRange.contains(gain):
-            cameraSession.setUSBGain(gain)
+        case .microphoneGain(let gain, let limiter) where transport == .usb && Sound.gainRange.contains(gain):
+            cameraSession.setUSBGain(gain, limiter: limiter)
         case .microphoneRoute(let next) where transport == .usb:
             if micRoute != next {
                 if confirm == .mic { decline() }
+                if next != .usb { cameraSession.setUSBRate(nil) }
                 micRoute = next
                 if mic { toggle(.mic) }
             }
         case .flip:
             if camera { flip() }
         case .notice(let message): error = message
-        default: activeLink?.close("收到不支持的操作，请更新两端应用")
+        default: activeLink?.close(String(localized: "收到不支持的操作，请更新两端应用"))
         }
     }
 
@@ -425,7 +430,7 @@ final class PhoneSession: ObservableObject {
         let route = micRoute
         if sensor == .mic && route == .usbUnavailable {
             pending = nil
-            error = "请在 Mac 的「音频 MIDI 设置」启用 iPhone，再连接映伴"
+            error = String(localized: "请在 Mac 的「音频 MIDI 设置」启用 iPhone，再连接映伴")
             link.send(.notice(error))
             report()
             return
@@ -440,8 +445,11 @@ final class PhoneSession: ObservableObject {
                 cameraSession.set(sensor, enabled: true, link: link, usb: sensor == .mic && route == .usb)
             } else {
                 pending = nil
-                error = "请在「设置 → 映伴」允许使用" + sensor.rawValue
-                link.send(.notice("请检查 iPhone 的" + sensor.rawValue + "权限"))
+                error = sensor == .camera
+                    ? String(localized: "请在「设置 → 映伴」允许使用相机")
+                    : String(localized: "请在「设置 → 映伴」允许使用麦克风")
+                link.send(.notice(sensor == .camera
+                    ? String(localized: "请检查 iPhone 的相机权限") : String(localized: "请检查 iPhone 的麦克风权限")))
                 report()
             }
         }

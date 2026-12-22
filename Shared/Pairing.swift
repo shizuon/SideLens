@@ -40,7 +40,7 @@ struct Pairings: Codable {
     func authenticate(id: UUID, name: String, proof: Data?, nonce: UUID) throws -> Pairing {
         if let known = device(id) {
             guard let proof, known.accepts(proof, for: nonce) else {
-                throw Feedback("设备验证失败，请在 iPhone 上忘记这台 Mac 后重新配对")
+                throw Feedback(String(localized: "设备验证失败，请在 iPhone 上忘记这台 Mac 后重新配对"))
             }
             return known
         }
@@ -78,7 +78,7 @@ struct Pairings: Codable {
         let status = SecItemCopyMatching(query as CFDictionary, &result)
         if status == errSecItemNotFound { return Pairings() }
         guard status == errSecSuccess, let data = result as? Data else {
-            throw Feedback("无法从钥匙串读取配对记录 · \(status)")
+            throw Feedback(String(localized: "无法从钥匙串读取配对记录 (\(status))"))
         }
         return try JSONDecoder().decode(Pairings.self, from: data)
     }
@@ -94,6 +94,6 @@ struct Pairings: Codable {
             #endif
             status = SecItemAdd(query as CFDictionary, nil)
         }
-        guard status == errSecSuccess else { throw Feedback("无法将配对记录存入钥匙串 · \(status)") }
+        guard status == errSecSuccess else { throw Feedback(String(localized: "无法将配对记录存入钥匙串 (\(status))")) }
     }
 }

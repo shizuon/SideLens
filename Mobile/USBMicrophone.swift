@@ -5,6 +5,7 @@ import AudioToolbox
 /// Only monitor the built-in microphone while the negotiated USB route exists.
 final class USBMicrophone {
     private let engine = AVAudioEngine()
+    private let preamp = AVAudioMixerNode()
     private let limiter = AVAudioUnitEffect(audioComponentDescription: AudioComponentDescription(
         componentType: kAudioUnitType_Effect, componentSubType: kAudioUnitSubType_PeakLimiter,
         componentManufacturer: kAudioUnitManufacturer_Apple, componentFlags: 0, componentFlagsMask: 0))
@@ -18,33 +19,37 @@ final class USBMicrophone {
 
     var outputRate: Int { Int(engine.outputNode.outputFormat(forBus: 0).sampleRate.rounded()) }
 
-    func setGain(_ gain: Float) throws {
+    func setGain(_ gain: Float, limiter enabled: Bool) {
         let mixer = engine.mainMixerNode
-        guard gain > 0, Self.routed else { mixer.outputVolume = 0; return }
-        // Offset the final attenuation so speech below the limiter keeps the selected gain.
-        guard let preGain = limiter.auAudioUnit.parameterTree?.parameter(withAddress: AUParameterAddress(kLimiterParam_PreGain)) else {
+        guard gain > 0, Self.routed else {
             mixer.outputVolume = 0
-            throw Feedback("USB 麦克风限幅器不可用")
+            limiter.bypass = !enabled
+            return
         }
-        preGain.value = 20 * log10(gain) + 2
-        mixer.outputVolume = Sound.amplitude(-2)
+        // Keep gain outside the effect. Bypass changes only peak control.
+        preamp.outputVolume = gain / Sound.ceiling
+        limiter.bypass = !enabled
+        mixer.outputVolume = Sound.ceiling
     }
 
-    func start(gain: Float, level: @escaping (Double) -> Void, disconnected: @escaping () -> Void) throws {
+    func start(gain: Float, limiter enabled: Bool, level: @escaping (Double) -> Void, disconnected: @escaping () -> Void) throws {
         let session = AVAudioSession.sharedInstance()
         guard let input = session.availableInputs?.first(where: { $0.portType == .builtInMic }) else {
-            throw Feedback("未找到 iPhone 内置麦克风")
+            throw Feedback(String(localized: "未找到 iPhone 内置麦克风"))
         }
         try session.setPreferredInput(input)
-        guard Self.routed else { throw Feedback("未接通 USB 音频，请在 Mac 的「音频 MIDI 设置」启用 iPhone 并重新连接") }
+        guard Self.routed else { throw Feedback(String(localized: "未接通 USB 音频，请在 Mac 的「音频 MIDI 设置」启用 iPhone 并重新连接")) }
         let source = engine.inputNode
         let format = source.outputFormat(forBus: 0)
-        guard format.channelCount > 0, format.sampleRate > 0 else { throw Feedback("USB 录音格式不可用") }
+        guard format.channelCount > 0, format.sampleRate > 0 else { throw Feedback(String(localized: "USB 录音格式不可用")) }
         let mixer = engine.mainMixerNode
         mixer.outputVolume = 0
+        engine.attach(preamp)
         engine.attach(limiter)
-        engine.connect(source, to: limiter, format: format)
+        engine.connect(source, to: preamp, format: format)
+        engine.connect(preamp, to: limiter, format: format)
         engine.connect(limiter, to: mixer, format: format)
+        limiter.auAudioUnit.parameterTree?.parameter(withAddress: AUParameterAddress(kLimiterParam_DecayTime))?.value = 0.05
         mixer.installTap(onBus: 0, bufferSize: 2048, format: nil) { buffer, _ in
             guard let samples = buffer.floatChannelData?[0] else { return }
             var peak: Float = 0
@@ -59,8 +64,8 @@ final class USBMicrophone {
         }
         do {
             try engine.start()
-            guard Self.routed else { throw Feedback("USB 音频已断开") }
-            try setGain(gain)
+            guard Self.routed else { throw Feedback(String(localized: "USB 音频已断开")) }
+            setGain(gain, limiter: enabled)
         } catch {
             stop()
             throw error

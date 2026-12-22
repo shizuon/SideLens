@@ -4,6 +4,7 @@ enum Sound {
     static let gainDB: ClosedRange<Float> = -24...36
     static let voiceDB: Float = 26
     static let gainRange: ClosedRange<Float> = 0...amplitude(gainDB.upperBound)
+    static let ceiling = amplitude(-2)
 
     static func amplitude(_ decibels: Float) -> Float { pow(10, decibels / 20) }
 
@@ -28,13 +29,4 @@ enum Sound {
             return Double(sqrt(peak))
         }
     }
-}
-
-enum MicrophoneRate: Int, CaseIterable, Codable, Identifiable {
-    case studio = 48000
-    case standard = 44100
-
-    var id: Self { self }
-    var label: String { self == .studio ? "48,000 Hz" : "44,100 Hz" }
-    var hz: Double { Double(rawValue) }
 }

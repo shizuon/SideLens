@@ -49,10 +49,14 @@ final class SideLensTests: XCTestCase {
         XCTAssertEqual(Sound.previousGain(1), 0)
         XCTAssertEqual(Sound.amplitude(-6), 0.5012, accuracy: 0.001)
         XCTAssertEqual(Sound.amplitude(26), 19.953, accuracy: 0.001)
-        XCTAssertLessThan(abs(SoundBuffer.limited(-25)), 0.91)
-        XCTAssertEqual(SoundBuffer.limited(0.65), 0.65)
-        XCTAssertEqual(SoundBuffer.limited(-1), -SoundBuffer.limited(1))
-        for rate in MicrophoneRate.allCases {
+        for enabled in [false, true] {
+            let command = try JSONEncoder().encode(Message.microphoneGain(2, limiter: enabled))
+            guard case .microphoneGain(2, let limiter) = try JSONDecoder().decode(Message.self, from: command) else {
+                return XCTFail("Missing microphone gain")
+            }
+            XCTAssertEqual(limiter, enabled)
+        }
+        for rate in [44100, 48000] {
             let command = try JSONEncoder().encode(Message.microphoneRate(rate))
             guard case .microphoneRate(let value) = try JSONDecoder().decode(Message.self, from: command) else {
                 return XCTFail("Missing sample rate")

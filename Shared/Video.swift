@@ -6,7 +6,7 @@ import VideoToolbox
 enum VideoPacket {
     static func make(_ sample: CMSampleBuffer) throws -> Data {
         guard let format = sample.formatDescription, let block = sample.dataBuffer else {
-            throw Feedback("视频帧缺少格式或数据")
+            throw Feedback(String(localized: "视频帧缺少格式或数据"))
         }
         var data = Data(capacity: block.dataLength + 128)
         let hevc = CMFormatDescriptionGetMediaSubType(format) == kCMVideoCodecType_HEVC
@@ -23,7 +23,7 @@ enum VideoPacket {
                 : CMVideoFormatDescriptionGetH264ParameterSetAtIndex(format,
                 parameterSetIndex: i, parameterSetPointerOut: &base, parameterSetSizeOut: &size,
                 parameterSetCountOut: nil, nalUnitHeaderLengthOut: &header)
-            guard status == noErr, let base, header == 4 else { throw Feedback("编码格式异常") }
+            guard status == noErr, let base, header == 4 else { throw Feedback(String(localized: "编码格式异常")) }
             data.appendBig(UInt32(size))
             data.append(base, count: size)
         }
@@ -33,7 +33,7 @@ enum VideoPacket {
             CMBlockBufferCopyDataBytes(block, atOffset: 0, dataLength: block.dataLength,
                                        destination: bytes.baseAddress!.advanced(by: offset))
         }
-        guard result == noErr else { throw Feedback("无法读取编码帧") }
+        guard result == noErr else { throw Feedback(String(localized: "无法读取编码帧")) }
         return data
     }
 }
@@ -43,7 +43,7 @@ final class VideoReader {
     private var format: CMVideoFormatDescription?
 
     func sample(_ data: Data) throws -> CMSampleBuffer {
-        let invalid = Feedback("视频帧格式无效")
+        let invalid = Feedback(String(localized: "视频帧格式无效"))
         guard let first = data.first, first == 2 || first == 3 else { throw invalid }
         let count = Int(first)
         var offsets: [Int] = []
@@ -160,7 +160,7 @@ final class VideoEncoder {
             frameProperties: nil, infoFlagsOut: nil) { [frames, failure] code, flags, sample in
                 guard code == noErr, let sample, !flags.contains(.frameDropped) else {
                     frames.complete(ticket, data: nil)
-                    if code != noErr { failure("视频编码中断 · \(code)") }
+                    if code != noErr { failure(String(localized: "视频编码中断 (\(code))")) }
                     else { onDrop?() }
                     return
                 }
@@ -169,7 +169,7 @@ final class VideoEncoder {
             }
         if status != noErr {
             frames.complete(ticket, data: nil)
-            failure("视频编码失败 · \(status)")
+            failure(String(localized: "视频编码失败 (\(status))"))
             return false
         }
         return true
@@ -214,7 +214,7 @@ final class VideoEncoder {
                 VTCompressionSessionInvalidate(candidate)
             }
         }
-        throw Feedback("设备无法启动低延迟视频编码 · \(lastError)")
+        throw Feedback(String(localized: "设备无法启动低延迟视频编码 (\(lastError))"))
     }
 }
 
@@ -241,15 +241,15 @@ final class VideoDecoder {
                 formatDescription: format, decoderSpecification: nil,
                 imageBufferAttributes: attributes as CFDictionary, outputCallback: nil,
                 decompressionSessionOut: &session)
-            guard status == noErr else { throw Feedback("无法创建解码器 · \(status)") }
+            guard status == noErr else { throw Feedback(String(localized: "无法创建解码器 (\(status))")) }
             activeFormat = format
         }
         let result = VTDecompressionSessionDecodeFrame(session!, sampleBuffer: sample,
             flags: [._EnableAsynchronousDecompression, ._1xRealTimePlayback], infoFlagsOut: nil) {
                 code, _, pixel, _, _ in
                 if let pixel, code == noErr { completion(.success(pixel)) }
-                else { completion(.failure(Feedback("视频解码失败 · \(code)"))) }
+                else { completion(.failure(Feedback(String(localized: "视频解码失败 (\(code))")))) }
             }
-        if result != noErr { throw Feedback("解码器无法接收画面 · \(result)") }
+        if result != noErr { throw Feedback(String(localized: "解码器无法接收画面 (\(result))")) }
     }
 }

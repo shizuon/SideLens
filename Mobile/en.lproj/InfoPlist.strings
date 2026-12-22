@@ -1,0 +1,5 @@
+"CFBundleDisplayName" = "SideLens";
+"CFBundleName" = "SideLens";
+"NSCameraUsageDescription" = "Send the camera preview to the connected Mac when the camera is turned on.";
+"NSLocalNetworkUsageDescription" = "Discover devices on the same local network and, after pairing, transfer the desktop, camera, and audio.";
+"NSMicrophoneUsageDescription" = "Send audio to the connected Mac when the microphone is turned on.";

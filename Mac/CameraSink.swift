@@ -92,10 +92,10 @@ final class CameraSink {
         self.destination = destination
         var unmanaged: Unmanaged<CMSimpleQueue>?
         guard CMIOStreamCopyBufferQueue(destination.stream, { _, _, _ in }, nil, &unmanaged) == noErr,
-              let buffer = unmanaged?.takeRetainedValue() else { throw Feedback("无法打开 \(destination.name) 的画面队列") }
+              let buffer = unmanaged?.takeRetainedValue() else { throw Feedback(String(localized: "无法打开 \(destination.name) 的画面队列")) }
         queue = buffer
         let status = CMIODeviceStartStream(destination.device, destination.stream)
-        guard status == noErr else { throw Feedback("\(destination.name) 无法接收画面，请检查是否被占用 · \(status)") }
+        guard status == noErr else { throw Feedback(String(localized: "\(destination.name) 无法接收画面，请检查是否被占用：\(status)")) }
         started = true
     }
 
@@ -118,19 +118,19 @@ final class CameraSink {
         if format == nil || !CMVideoFormatDescriptionMatchesImageBuffer(format!, imageBuffer: image) {
             let result = CMVideoFormatDescriptionCreateForImageBuffer(allocator: kCFAllocatorDefault,
                 imageBuffer: image, formatDescriptionOut: &format)
-            guard result == noErr else { throw Feedback("生成摄像头格式失败 · \(result)") }
+            guard result == noErr else { throw Feedback(String(localized: "生成摄像头格式失败：\(result)")) }
         }
         var timing = CMSampleTimingInfo(duration: destination.duration,
             presentationTimeStamp: CMClockGetTime(CMClockGetHostTimeClock()), decodeTimeStamp: .invalid)
         var sample: CMSampleBuffer?
         let result = CMSampleBufferCreateReadyWithImageBuffer(allocator: kCFAllocatorDefault,
             imageBuffer: image, formatDescription: format!, sampleTiming: &timing, sampleBufferOut: &sample)
-        guard result == noErr, let sample else { throw Feedback("创建摄像头画面失败 · \(result)") }
+        guard result == noErr, let sample else { throw Feedback(String(localized: "创建摄像头画面失败：\(result)")) }
         let retained = Unmanaged.passRetained(sample)
         let status = CMSimpleQueueEnqueue(queue, element: retained.toOpaque())
         if status != noErr {
             retained.release()
-            throw Feedback("摄像头输出中断 · \(status)")
+            throw Feedback(String(localized: "摄像头输出中断：\(status)"))
         }
         return true
     }
@@ -146,7 +146,7 @@ final class CameraConversion {
         var transfer: VTPixelTransferSession?
         guard VTPixelTransferSessionCreate(allocator: nil, pixelTransferSessionOut: &transfer) == noErr, let transfer,
               VTSessionSetProperty(transfer, key: kVTPixelTransferPropertyKey_ScalingMode,
-                  value: kVTScalingMode_Letterbox) == noErr else { throw Feedback("无法准备摄像头画面转换") }
+                  value: kVTScalingMode_Letterbox) == noErr else { throw Feedback(String(localized: "无法准备摄像头画面转换")) }
         session = transfer
         let attributes: [CFString: Any] = [
             kCVPixelBufferWidthKey: device.width,
@@ -156,7 +156,7 @@ final class CameraConversion {
         ]
         var storage: CVPixelBufferPool?
         guard CVPixelBufferPoolCreate(nil, nil, attributes as CFDictionary, &storage) == kCVReturnSuccess, let storage
-        else { throw Feedback("无法创建摄像头画面缓冲区") }
+        else { throw Feedback(String(localized: "无法创建摄像头画面缓冲区")) }
         pool = storage
     }
 
@@ -164,9 +164,9 @@ final class CameraConversion {
         var target: CVPixelBuffer?
         let status = CVPixelBufferPoolCreatePixelBufferWithAuxAttributes(nil, pool, limit, &target)
         if status == kCVReturnWouldExceedAllocationThreshold { return nil }
-        guard status == kCVReturnSuccess, let target else { throw Feedback("摄像头画面分配失败 · \(status)") }
+        guard status == kCVReturnSuccess, let target else { throw Feedback(String(localized: "摄像头画面分配失败：\(status)")) }
         let result = VTPixelTransferSessionTransferImage(session, from: image, to: target)
-        guard result == noErr else { throw Feedback("摄像头画面转换失败 · \(result)") }
+        guard result == noErr else { throw Feedback(String(localized: "摄像头画面转换失败：\(result)")) }
         return target
     }
 }

@@ -41,6 +41,14 @@ private struct PhoneHome: View {
         FloatingLayout(cameraPrimary: cameraPrimary, showInset: showInset, top: top, trailing: trailing, fillCamera: fillScreen)
     }
 
+    private var confirmTitle: LocalizedStringKey {
+        switch phone.confirm {
+        case .some(.camera): "允许 Mac 使用摄像头？"
+        case .some(.mic): "允许 Mac 使用麦克风？"
+        case .none: "允许 Mac 使用设备？"
+        }
+    }
+
     var body: some View {
         GeometryReader { proxy in
             let wide = proxy.size.width > proxy.size.height
@@ -87,7 +95,7 @@ private struct PhoneHome: View {
         .onChange(of: phone.error) {
             if !phone.error.isEmpty { showControls = true }
         }
-        .alert("允许 Mac 使用\(phone.confirm?.rawValue ?? "设备")？", isPresented:
+        .alert(confirmTitle, isPresented:
             Binding(get: { phone.confirm != nil }, set: { if !$0 { phone.confirm = nil } }),
             presenting: phone.confirm) { sensor in
                 Button("暂不开启", role: .cancel) { phone.decline() }
@@ -95,8 +103,10 @@ private struct PhoneHome: View {
             } message: { sensor in
                 if sensor == .mic && phone.micRoute == .usb {
                     Text("iPhone 麦克风将通过 USB 直接送入 Mac。其他播放声音也可能传出。画中画期间会继续收音。")
+                } else if sensor == .mic {
+                    Text("这次连接会把声音传给 Mac。画中画期间会继续传输，可随时关闭。")
                 } else {
-                    Text("这次连接会把\(sensor == .mic ? "声音" : "相机画面")传给 Mac。画中画期间会继续传输，可随时关闭。")
+                    Text("这次连接会把相机画面传给 Mac。画中画期间会继续传输，可随时关闭。")
                 }
             }
     }
@@ -111,7 +121,7 @@ private struct PhoneHome: View {
                     Button("已配对的 Mac") { showPairings = true }
                         .font(.system(size: 13, weight: .medium))
                 }
-                ConnectionBadge(label: phone.waiting ? "等待 Mac" : "准备中", active: phone.waiting)
+                ConnectionBadge(label: phone.waiting ? String(localized: "等待 Mac") : String(localized: "准备中"), active: phone.waiting)
             }
             Spacer(minLength: 0)
             layout {
@@ -135,7 +145,7 @@ private struct PhoneHome: View {
                             Text(String(code.prefix(4)) + " " + String(code.suffix(4)))
                                 .font(.system(size: 33, weight: .medium, design: .monospaced))
                                 .foregroundStyle(Ink.mint).privacySensitive()
-                            Text(phone.pairings.devices.isEmpty ? "请连接同一局域网" : "已配对的 Mac 可直接连接").font(.footnote).foregroundStyle(Ink.muted)
+                            Text(phone.pairings.devices.isEmpty ? LocalizedStringKey("请连接同一局域网") : LocalizedStringKey("已配对的 Mac 可直接连接")).font(.footnote).foregroundStyle(Ink.muted)
                         }
                     }
                 }
@@ -174,7 +184,7 @@ private struct PhoneHome: View {
                 VStack(spacing: 14) {
                     Image(systemName: phone.mic ? "waveform" : "display")
                         .font(.system(size: 42, weight: .light)).foregroundStyle(Ink.mint)
-                    Text(phone.mic ? "正在收音" : (phone.screenOn ? "等待 Mac 画面" : "副屏已关闭"))
+                    Text(phone.mic ? LocalizedStringKey("正在收音") : (phone.screenOn ? LocalizedStringKey("等待 Mac 画面") : LocalizedStringKey("副屏已关闭")))
                         .font(.headline)
                     if phone.mic { LevelBar(value: phone.level).frame(width: 155) }
                     else { Text("轻点下方按钮选择功能").font(.subheadline).foregroundStyle(Ink.muted) }
@@ -197,7 +207,7 @@ private struct PhoneHome: View {
                         })
                     .position(insetCenter(size: size, content: content))
                     .accessibilityElement()
-                    .accessibilityLabel(isCamera ? "相机小窗" : "桌面小窗")
+                    .accessibilityLabel(isCamera ? LocalizedStringKey("相机小窗") : LocalizedStringKey("桌面小窗"))
                     .accessibilityHint("轻点与主画面交换，拖动可移到四角")
                     .accessibilityAddTraits(.isButton)
                     .zIndex(2)
@@ -212,7 +222,7 @@ private struct PhoneHome: View {
                             HStack(spacing: 7) {
                                 Image(systemName: phone.directAccess ? "checkmark.shield.fill" : "lock.fill")
                                     .foregroundStyle(Ink.mint)
-                                Text(phone.transport.rawValue + (phone.title.isEmpty ? "" : " · " + phone.title))
+                                Text(phone.title.isEmpty ? phone.transport.rawValue : phone.transport.rawValue + " " + phone.title)
                                     .lineLimit(1).minimumScaleFactor(0.75)
                             }
                             .font(.system(size: 13, weight: .medium))
@@ -222,20 +232,21 @@ private struct PhoneHome: View {
                         Spacer()
                         if phone.hasDesktop && phone.camera {
                             quick("arrow.left.arrow.right", "交换主画面与小窗") { exchange() }
-                            quick(showInset ? "rectangle.inset.bottomright.filled" : "rectangle.dashed", showInset ? "隐藏小窗" : "显示小窗") {
+                            quick(showInset ? "rectangle.inset.bottomright.filled" : "rectangle.dashed",
+                                  showInset ? LocalizedStringKey("隐藏小窗") : LocalizedStringKey("显示小窗")) {
                                 showInset.toggle()
                             }
                         }
                         if phone.hasDesktop || phone.camera {
                             if StreamPicture.supported {
                                 quick(phone.pictureActive ? "pip.exit" : "pip.enter",
-                                      phone.pictureActive ? "退出画中画" : "开启画中画") {
+                                      phone.pictureActive ? LocalizedStringKey("退出画中画") : LocalizedStringKey("开启画中画")) {
                                     phone.togglePicture(floatingLayout)
                                 }
                                 .disabled(phone.picturePreparing || phone.pending != nil)
                             }
                             quick(fillScreen ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right",
-                                  fillScreen ? "避开灵动岛" : "铺满可用屏幕") { fillScreen.toggle() }
+                                  fillScreen ? LocalizedStringKey("避开灵动岛") : LocalizedStringKey("铺满可用屏幕")) { fillScreen.toggle() }
                         }
                         quick("xmark", "结束连接") { phone.disconnect() }
                     }
@@ -296,7 +307,7 @@ private struct PhoneHome: View {
         scheduleHide()
     }
 
-    private func quick(_ icon: String, _ title: String, action: @escaping () -> Void) -> some View {
+    private func quick(_ icon: String, _ title: LocalizedStringKey, action: @escaping () -> Void) -> some View {
         Button { action(); scheduleHide() } label: {
             Image(systemName: icon).font(.system(size: 16, weight: .medium))
                 .frame(width: 42, height: 42).background(.ultraThinMaterial, in: Circle())
@@ -307,7 +318,7 @@ private struct PhoneHome: View {
         HStack(spacing: 12) {
             Text(phone.error).font(.system(size: 13)).foregroundStyle(Ink.amber)
             Spacer(minLength: 4)
-            Button(phone.connected || phone.waiting ? "知道了" : "重试") {
+            Button(phone.connected || phone.waiting ? LocalizedStringKey("知道了") : LocalizedStringKey("重试")) {
                 if !phone.connected && !phone.waiting { phone.listen() }
                 phone.error = ""
                 scheduleHide()
@@ -320,7 +331,8 @@ private struct PhoneHome: View {
             channel("display", "副屏", phone.screenOn, Ink.mint) { phone.requestDisplay() }
             channel(phone.camera ? "video.fill" : "video.slash", "相机", phone.camera, Ink.ice) { phone.toggle(.camera) }
                 .disabled(phone.pending != nil)
-            channel(phone.mic ? "mic.fill" : "mic.slash", phone.micRoute == .usb ? "USB 收音" : "麦克风",
+            channel(phone.mic ? "mic.fill" : "mic.slash",
+                    phone.micRoute == .usb ? LocalizedStringKey("USB 收音") : LocalizedStringKey("麦克风"),
                     phone.mic, Ink.amber) { phone.toggle(.mic) }
                 .disabled(phone.pending != nil)
                 .overlay(alignment: .bottom) {
@@ -336,7 +348,7 @@ private struct PhoneHome: View {
         .overlay(Capsule().stroke(Ink.rule))
     }
 
-    private func channel(_ icon: String, _ title: String, _ enabled: Bool, _ color: Color,
+    private func channel(_ icon: String, _ title: LocalizedStringKey, _ enabled: Bool, _ color: Color,
                          _ action: @escaping () -> Void) -> some View {
         Button {
             action()
@@ -344,13 +356,13 @@ private struct PhoneHome: View {
         } label: {
             VStack(spacing: 4) {
                 Image(systemName: icon).font(.system(size: 17, weight: .medium)).frame(height: 21)
-                Text(title).font(.system(size: 11, weight: .medium))
+                Text(title).font(.system(size: 11, weight: .medium)).lineLimit(1).minimumScaleFactor(0.8)
             }
             .foregroundStyle(enabled ? color : .white.opacity(0.82))
             .frame(minWidth: 45, maxWidth: 63, minHeight: 55)
             .background(enabled ? color.opacity(0.16) : .clear, in: Capsule())
             .contentShape(Rectangle())
-        }.buttonStyle(.plain).accessibilityValue(enabled ? "开启" : "关闭")
+        }.buttonStyle(.plain).accessibilityValue(enabled ? LocalizedStringKey("开启") : LocalizedStringKey("关闭"))
     }
 
     private var lens: some View {
@@ -359,7 +371,7 @@ private struct PhoneHome: View {
             HStack {
                 Text("镜头").font(.headline)
                 Spacer()
-                Button(phone.lens.locked ? "解除锁定" : "锁定对焦和曝光") { settings.locked.wrappedValue.toggle() }
+                Button(phone.lens.locked ? LocalizedStringKey("解除锁定") : LocalizedStringKey("锁定对焦和曝光")) { settings.locked.wrappedValue.toggle() }
                 Button("复位") { phone.resetLens() }.padding(.leading, 9)
             }.font(.system(size: 14))
             HStack {

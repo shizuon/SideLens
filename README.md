@@ -1,13 +1,22 @@
-# 映伴 · SideLens
+# 映伴 SideLens
 
 一部 iPhone 同时做 Mac 的扩展屏、摄像头和麦克风。Mac 负责连接和设置，手机负责取景、收音和显示。三路可以独立开关。
 
+映伴和相机管理器支持简体中文和英文，跟随系统为各个 App 选用的语言。
+
+## Quick start
+
+1. Open SideLens on both devices. Connect your unlocked iPhone with a data cable, trust the Mac and click **Connect iPhone**. For Wi-Fi, choose **Wi-Fi** on both devices and enter the code shown on the phone.
+2. Click the **Display**, **Camera** or **Mic** icon on the left to turn that feature on or off. A colored icon means it’s on. Approve camera and microphone access on your iPhone when prompted.
+3. Choose **Output** next to Camera or Mic. Select the same device as the input in your recording or meeting app. To use **iPhone USB Input**, enable the iPhone in Audio MIDI Setup before connecting. Other audio playing on your phone can reach this input.
+4. Use the speaker button to mute without losing your gain setting. **Limiter** is on by default. The highlighted sample rate is the current rate on the Mac. Turn off the mic to switch rates on a device that offers multiple options.
+
 ## 日常使用
 
-1. 用能传数据的 Lightning 线把 iPhone 14 Pro Max 接到 Mac，解锁后按系统提示信任。在手机打开「映伴」，停在 USB 页。
+1. 用数据线把 iPhone 接到 Mac，解锁后按系统提示信任。在手机打开「映伴」，停在 USB 页。
 2. 在 Mac 打开「应用程序 → 映伴」，点「连接 iPhone」。首次使用按提示允许录屏。默认是扩展桌面，可以把窗口拖到手机上。点「镜像」可以同步现有显示器。
 3. 在 Mac 的「摄像头」和「麦克风」旁分别点「输出」，选择接收手机画面和声音的设备。想让 Mac 直接从 USB 接收 iPhone 麦克风，请先按下方的 [USB 直连收音](#usb-直连收音) 设置。
-4. 轻点手机主画面叫出控制栏，点「相机」或「麦克风」即可开启。第一次需要授予 iOS 相应权限。也可以从 Mac 开启，手机默认会请你确认。在会议软件或 OBS 里选择对应的输入。
+4. 在 Mac 点左侧的副屏、摄像头或麦克风图标，亮起表示开启，再点一次关闭。首次连接时箭头会指向图标，点任一图标或关闭提示后收起。也可以轻点手机主画面叫出控制栏。首次使用相机和麦克风需授予 iOS 权限。在会议软件或 OBS 里选择对应的输入。
 5. 需要使用其他 App 时，先点右上角的「开启画中画」。收工时点「断开」，映伴会移除扩展屏并停止采集。
 
 ### 配对与免确认
@@ -54,7 +63,7 @@
 
 ## 选择输出设备
 
-映伴会分别记住两个菜单的选择。设备列表会自动更新，菜单里也有「刷新设备」。所选设备离线时，映伴会停止向它发送，保留原来的选择。虚拟设备可以在连接期间切换。切换 USB 直连收音前，先关掉麦克风。
+「输出」菜单按名称列出系统当前提供的兼容设备。接入或移除设备时列表会自动更新，也可以点「刷新设备」。映伴分别记住相机和麦克风的选择。所选设备离线时会停止向它发送，保留原来的选择。虚拟设备可以在连接期间切换。切换 USB 直连收音前，先关掉麦克风。
 
 ### 独立摄像头
 
@@ -75,15 +84,14 @@
 在 Mac 上拖动麦克风下方的滑杆，每格 1 dB，范围 −24 到 +36 dB。负数减弱，正数放大，0 dB 保持原电平。旧版的 400% 约为 +12 dB。
 
 - 点当前读数可以选预设。原来调到 400% 仍偏轻时，可以从「人声推荐 +26 dB」开始。先把接收软件的音量调低，按平时的距离说几句话，在最响的几个字上观察右侧峰值。可以先把峰值调到 −12 至 −6 dBFS 附近。频繁接近 0 dBFS 时请调低增益。提高增益也会放大环境声。
-- 滑杆左边的麦克风图标单独控制静音。静音时可以调整增益，解除静音后按新值输出。要停止采集，请关掉麦克风开关。点复位箭头回到 0 dB，保留静音状态。退出后会记住两项设置。
-- USB 直连时，iPhone 在送入 USB 前调节增益并限制峰值。使用虚拟麦克风时，Mac 在写入设备前调节增益并对较强的信号做软限幅。
+- 滑杆左边的扬声器图标单独控制静音。静音时可以调整增益，解除静音后按新值输出。要停止采集，点左侧的麦克风图标。点复位箭头回到 0 dB，保留静音状态。
+- **限幅器** 默认开启，盾牌亮起时会压低突发峰值。点盾牌可以随时关闭或开启，增益保持不变。USB 输入由 iPhone 在送出前处理，虚拟麦克风由 Mac 在写入设备前处理。退出后会记住增益、静音和限幅器设置。
 
 ### 麦克风采样率
 
-先关掉麦克风开关，再从「麦克风 → 输出」选择设备，在下方点 **48,000 Hz** 或 **44,100 Hz**，重新开启收音。切换采样率不需要断开副屏和摄像头。映伴默认优先请求 48,000 Hz，实际使用的格式见「实际输出」。
+在「麦克风 → 输出」中选择设备。滑杆下方高亮的档位就是 Mac 当前使用的采样率。设备固定在 **44100 Hz** 时只显示这一档。支持 **44100 Hz** 和 **48000 Hz** 时显示两档，更多档位会收进下拉菜单。
 
-- **iPhone USB 直连** 会在收音开始时向 iOS 请求所选采样率。手机音频引擎和 Mac 的苹果 USB 输入可以使用不同采样率。例如手机运行在 48,000 Hz 时，Mac 的 USB 输入仍可能固定在 44,100 Hz。此时两端的值会分别显示。录音软件还可以把录制的文件转换成其他采样率。
-- **需要 Mac 输入设备运行在 48 kHz 时**，在「输出」中选择标有 48,000 Hz 的虚拟设备，接收应用也选择同名设备。虚拟设备只提供其支持的采样率。更改设备采样率会影响共用该设备的应用，请先停止占用再切换。映伴不会更改 Mac 的默认输入和输出。
+要换档，先关闭麦克风，停止其他应用对该设备的占用，再选择档位并重新开启收音。副屏和摄像头可以继续使用。切换输出设备后，映伴重新读取新设备的采样率和可选档位，保留 Mac 的默认输入和输出。
 
 ### USB 直连收音
 
@@ -91,7 +99,7 @@ Mac 通过苹果的 [音频 MIDI 设置](https://support.apple.com/zh-cn/guide/a
 
 1. 插好数据线并解锁 iPhone。Mac 端点「麦克风 → 输出 → 设置 iPhone USB 音频…」，在「音频设备」窗口的 iOS 设备下点 iPhone 旁的「启用」。
 2. 启用或停用时 USB 会重新连接，已打开的副屏可能断开。检查 Mac 默认输入是否仍为原来的设备，然后在两端选择 USB，重新连接映伴。
-3. 点「麦克风 → 输出 → iPhone · USB 直连」。在映伴中开启麦克风，按手机上的提示授权。Mac 显示「USB 直连中」后，在接收应用选择 iPhone 的 USB 音频输入。应用能否列出该输入取决于自身支持情况。
+3. 点「麦克风 → 输出 → iPhone USB 输入」。点麦克风图标开启收音，按手机上的提示授权。在接收应用里选择 iPhone 的 USB 音频输入。应用能否列出该输入取决于自身支持情况。
 4. 用完先关闭麦克风，再在「音频 MIDI 设置」点「停用」。如果继续使用副屏，请重新连接映伴。
 
 **USB 音频会接收手机的播放声音。** 映伴的增益只作用于自身收音。收音时避免在手机上播放私人语音或其他声音。USB 音频断开时会停止直连收音。Wi-Fi 连接请使用下面的虚拟麦克风方式。

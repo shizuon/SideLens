@@ -65,17 +65,24 @@ final class MacSession: ObservableObject {
     @Published var message = ""
     @Published var gainDB: Float { didSet { updateGain() } }
     @Published var muted: Bool { didSet { updateGain() } }
-    @Published private(set) var preferredRate = MicrophoneRate(rawValue: UserDefaults.standard.integer(forKey: "microphoneRate")) ?? .studio
-    @Published private(set) var actualRate: Int?
-    @Published private(set) var phoneRate: Int?
-    @Published private(set) var supportedRates: [MicrophoneRate] = []
+    @Published var limiterEnabled = UserDefaults.standard.object(forKey: "microphoneLimiter") as? Bool ?? true {
+        didSet {
+            UserDefaults.standard.set(limiterEnabled, forKey: "microphoneLimiter")
+            sendGain()
+        }
+    }
+    @Published private(set) var rates: MicrophoneOutput.Rates?
     @Published private(set) var changingRate = false
     private var gain: Float { muted ? 0 : Sound.amplitude(gainDB) }
     private var audioDevice: AudioDeviceID?
     private func updateGain() {
         UserDefaults.standard.set(gainDB, forKey: "microphoneGainDB")
         UserDefaults.standard.set(muted, forKey: "microphoneMuted")
-        if sentRoute == .usb { link?.send(.microphoneGain(gain)) }
+        sendGain()
+    }
+
+    private func sendGain() {
+        if sentRoute == .usb { link?.send(.microphoneGain(gain, limiter: limiterEnabled)) }
     }
 
     @Published var settings = DesktopOptions() {
@@ -90,6 +97,7 @@ final class MacSession: ObservableObject {
     private var cameraSink: CameraSink?
     private var micOutput: MicrophoneOutput?
     private var sentRoute: MicrophoneRoute?
+    private var sentRate: Int?
     private var discover: Task<Void, Never>?
     private var browser: NWBrowser?
     private var pairings = Pairings()
@@ -98,7 +106,7 @@ final class MacSession: ObservableObject {
     private var link: Link?
     private var pendingRequest: Task<Void, Never>?
     private var lastMeter: TimeInterval = 0
-    private static let confirmationTimeout = "iPhone 暂未响应，请在手机上确认"
+    private static let confirmationTimeout = String(localized: "iPhone 暂未响应，请在手机上确认")
 
     var chosen: Device? { devices.first { $0.id == selected } }
     var remembered: Pairing? {
@@ -156,23 +164,26 @@ final class MacSession: ObservableObject {
     var cameraDestination: CameraSink.Device? { cameras.first { $0.id == cameraID } }
     var micDestination: MicrophoneOutput.Device? { microphones.first { $0.id == microphoneID } }
     var usesUSBMicrophone: Bool { microphoneID == MicrophoneOutput.usbRouteID }
+    var offersUSBMicrophone: Bool {
+        transport == .usb && usbAudioAvailable && (!connected || capabilities.supportsUSBMicrophone == true)
+    }
     var canUseUSBMicrophone: Bool {
-        connected && transport == .usb && capabilities.supportsUSBMicrophone == true && usbAudioAvailable
+        connected && offersUSBMicrophone
     }
     var usbAudioHelp: String {
-        if transport != .usb { return "请用数据线并在两端选择 USB" }
-        if connected && capabilities.supportsUSBMicrophone != true { return "请更新 iPhone 上的映伴" }
-        if !usbAudioAvailable { return "请在「音频 MIDI 设置」启用 iPhone，再连接映伴" }
-        return "在应用的麦克风列表选择 iPhone（USB）"
+        if transport != .usb { return String(localized: "请用数据线并在两端选择 USB") }
+        if connected && capabilities.supportsUSBMicrophone != true { return String(localized: "请更新 iPhone 上的映伴") }
+        if !usbAudioAvailable { return String(localized: "请在「音频 MIDI 设置」启用 iPhone，再连接映伴") }
+        return String(localized: "在应用的麦克风列表选择 iPhone（USB）")
     }
 
     var cameraName: String {
-        cameraDestination?.name ?? (cameraID == SideLensCamera.uid ? SideLensCamera.name : "所选摄像头")
+        cameraDestination?.name ?? String(localized: "选择输出设备")
     }
 
     var microphoneName: String {
-        if usesUSBMicrophone { return "iPhone · USB 直连" }
-        return micDestination?.name ?? (microphoneID == MicrophoneOutput.uid ? MicrophoneOutput.name : "所选麦克风")
+        if usesUSBMicrophone && offersUSBMicrophone { return String(localized: "iPhone USB 输入") }
+        return micDestination?.name ?? String(localized: "选择输出设备")
     }
 
     func selectCamera(_ uid: String) {
@@ -183,9 +194,10 @@ final class MacSession: ObservableObject {
     }
 
     func selectMicrophone(_ uid: String) {
-        guard uid != microphoneID else { return }
+        guard uid != microphoneID, !changingRate else { return }
+        guard uid == MicrophoneOutput.usbRouteID ? offersUSBMicrophone : microphones.contains(where: { $0.id == uid }) else { return }
         if (microphone || requested == .mic) && (usesUSBMicrophone || uid == MicrophoneOutput.usbRouteID) {
-            message = "切换 USB 直连前，请先关闭麦克风"
+            message = String(localized: "切换 USB 直连前，请先关闭麦克风")
             return
         }
         microphoneID = uid
@@ -194,21 +206,15 @@ final class MacSession: ObservableObject {
         refreshOutputs()
     }
 
-    func chooseRate(_ rate: MicrophoneRate) {
-        guard !microphone, requested != .mic, !changingRate, let device = audioDevice else { return }
+    func chooseRate(_ rate: Int) {
+        guard !microphone, requested != .mic, !changingRate, let device = audioDevice,
+              let rates, rates.current != rate, rates.choices.contains(rate) else { return }
         changingRate = true
         message = ""
         Task {
             defer { changingRate = false; refreshOutputs() }
-            // A USB route can negotiate a new format when iOS starts its audio session.
             do {
-                if !usesUSBMicrophone || supportedRates.contains(rate) {
-                    try await MicrophoneOutput.selectRate(rate, on: device)
-                }
-                guard audioDevice == device else { return }
-                preferredRate = rate
-                UserDefaults.standard.set(rate.rawValue, forKey: "microphoneRate")
-                if sentRoute == .usb { link?.send(.microphoneRate(rate)) }
+                try await MicrophoneOutput.selectRate(rate, on: device)
             } catch { message = error.localizedDescription }
         }
     }
@@ -216,32 +222,34 @@ final class MacSession: ObservableObject {
     func openAudioSetup() {
         guard let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.apple.audio.AudioMIDISetup"),
               NSWorkspace.shared.open(url) else {
-            message = "请在「应用程序 → 实用工具」打开「音频 MIDI 设置」"
+            message = String(localized: "请在「应用程序 → 实用工具」打开「音频 MIDI 设置」")
             return
         }
-        message = "在音频设备列表里启用 iPhone，确认默认输入后重连映伴。手机播放的其他声音也可能传给 Mac。"
+        message = String(localized: "在音频设备列表里启用 iPhone，确认默认输入后重连映伴。手机播放的其他声音也可能传给 Mac。")
     }
 
     private func syncMicrophoneRoute() {
         guard connected, capabilities.supportsUSBMicrophone == true else { return }
         let route: MicrophoneRoute = usesUSBMicrophone ? (canUseUSBMicrophone ? .usb : .usbUnavailable) : .stream
+        // Send only the clock read back from the active USB device, never a saved preference.
+        if route == .usb, let rate = rates?.current, rate != sentRate {
+            sentRate = rate
+            link?.send(.microphoneRate(rate))
+        }
         guard sentRoute != route else { return }
         sentRoute = route
-        if route == .usb {
-            link?.send(.microphoneRate(preferredRate))
-            link?.send(.microphoneGain(gain))
-        }
+        if route == .usb { sendGain() } else { sentRate = nil }
         link?.send(.microphoneRoute(route))
         if route == .usbUnavailable && microphone {
             micLive = false
-            message = "USB 音频已断开，请重新启用 iPhone 输入"
+            message = String(localized: "USB 音频已断开，请重新启用 iPhone 输入")
         }
     }
 
     func openCameraManager() {
         let url = URL(fileURLWithPath: "/Applications/SideLens Camera.app")
         guard Bundle(url: url)?.bundleIdentifier == "local.sidelens.camera" else {
-            message = "请先将 SideLens Camera.app 放入「应用程序」，再启用相机扩展"
+            message = String(localized: "请先将 SideLens Camera.app 放入「应用程序」，再启用相机扩展")
             return
         }
         NSWorkspace.shared.openApplication(at: url, configuration: .init()) { [weak self] _, error in
@@ -255,7 +263,6 @@ final class MacSession: ObservableObject {
         let phones = MicrophoneOutput.usbPhoneInputs()
         let usb = !phones.isEmpty
         if usbAudioAvailable != usb { usbAudioAvailable = usb }
-        syncMicrophoneRoute()
         if cameras != video { cameras = video }
         if microphones != audio { microphones = audio }
         let device = usesUSBMicrophone ? (phones.count == 1 ? phones[0] : nil) : micDestination?.objectID
@@ -263,8 +270,9 @@ final class MacSession: ObservableObject {
             audioDevice = device
             monitor?.observeRate(device)
         }
-        actualRate = device.flatMap(MicrophoneOutput.sampleRate)
-        supportedRates = device.map(MicrophoneOutput.rates) ?? []
+        let next = device.flatMap(MicrophoneOutput.rates)
+        if next != rates { rates = next }
+        syncMicrophoneRoute()
         // A missing destination must never redirect a live feed to a different device.
         if cameraSink?.destination != cameraDestination {
             cameraSink = nil
@@ -343,7 +351,7 @@ final class MacSession: ObservableObject {
                 DispatchQueue.main.async {
                     guard let self, let search, self.browser === search else { return }
                     switch state {
-                    case .waiting, .failed: self.message = "无法搜索，请检查 Mac 的「本地网络」权限"
+                    case .waiting, .failed: self.message = String(localized: "无法搜索，请检查 Mac 的「本地网络」权限")
                     case .ready: self.message = ""
                     default: break
                     }
@@ -402,7 +410,7 @@ final class MacSession: ObservableObject {
         }
         active.onAudio = { [weak self] data in
             guard let self, microphone else { return }
-            let level = micOutput?.samples.append(data, gain: gain)
+            let level = micOutput?.samples.append(data, gain: gain, limiter: limiterEnabled)
             let now = ProcessInfo.processInfo.systemUptime
             if now - lastMeter > 0.06 {
                 micMeter.level = level ?? min(1, Sound.peak(data) * Double(sqrt(gain)))
@@ -421,6 +429,7 @@ final class MacSession: ObservableObject {
         dial = nil
         link = nil
         sentRoute = nil
+        sentRate = nil
         handshake = nil
         directAccess = false
         connected = false
@@ -436,7 +445,7 @@ final class MacSession: ObservableObject {
         switch event {
         case .challenge(let phone, let nonce) where !connected && handshake == nil:
             if case .nearby(_, let advertised) = chosen?.target, advertised != phone {
-                link?.close("iPhone 身份已变化，请重新选择设备")
+                link?.close(String(localized: "iPhone 身份已变化，请重新选择设备"))
                 return
             }
             let known = pairings.devices.first { $0.phone == phone }
@@ -445,16 +454,16 @@ final class MacSession: ObservableObject {
             link?.send(.identify(id: id, name: Host.current().localizedName ?? "Mac", proof: known?.proof(for: nonce)))
         case .hello(let version, let size, let capabilities, let key, let direct):
             guard version == 3, size.valid, capabilities.valid, let handshake, !connected else {
-                link?.close("设备版本或显示尺寸不兼容")
+                link?.close(String(localized: "设备版本或显示尺寸不兼容"))
                 return
             }
             if let key {
-                guard key.count == 32, !direct else { link?.close("配对信息无效"); return }
+                guard key.count == 32, !direct else { link?.close(String(localized: "配对信息无效")); return }
                 do {
                     try pairings.remember(Pairing(id: handshake.id, phone: handshake.phone, name: peer, key: key))
                 } catch { link?.close(error.localizedDescription); return }
             } else if pairings.device(handshake.id) == nil {
-                link?.close("请重新配对 iPhone")
+                link?.close(String(localized: "请重新配对 iPhone"))
                 return
             }
             self.handshake = nil
@@ -469,7 +478,7 @@ final class MacSession: ObservableObject {
         case .directAccess(let allowed) where connected:
             directAccess = allowed
         case .usbOutputRate(let rate) where connected && transport == .usb && (8000...192000).contains(rate):
-            phoneRate = rate
+            log.info("USB input \(self.sentRate ?? 0) Hz, phone engine \(rate) Hz")
             refreshOutputs()
         case .microphoneLevel(let value) where connected && (0...1).contains(value):
             if microphone && usesUSBMicrophone { micMeter.level = value }
@@ -493,7 +502,7 @@ final class MacSession: ObservableObject {
             if useMic && ((usb == true) != usesUSBMicrophone || (usesUSBMicrophone && !canUseUSBMicrophone)) {
                 link?.send(.requestSensor(.mic, false))
                 updateSensors(camera: useCamera, microphone: false, front: front)
-                message = "麦克风路径已变化，请确认输出设备后重新开启"
+                message = String(localized: "麦克风路径已变化，请确认输出设备后重新开启")
                 return
             }
             updateSensors(camera: useCamera, microphone: useMic, front: front)
@@ -502,7 +511,7 @@ final class MacSession: ObservableObject {
             clearRequest()
             message = text
         default:
-            link?.close("设备发送了不支持的操作")
+            link?.close(String(localized: "设备发送了不支持的操作"))
         }
     }
 
@@ -524,15 +533,18 @@ final class MacSession: ObservableObject {
         }
         self.camera = camera
         self.microphone = microphone
-        if !microphone { phoneRate = nil }
         if needsOutput { refreshOutputs() }
     }
 
     func request(_ sensor: Sensor, enable: Bool) {
         guard connected, requested == nil else { return }
-        if sensor == .mic && enable && changingRate { message = "采样率切换中，请稍后再开启"; return }
+        if sensor == .mic && enable && changingRate { message = String(localized: "采样率切换中，请稍后再开启"); return }
         if sensor == .mic && enable && usesUSBMicrophone && !canUseUSBMicrophone {
             message = usbAudioHelp
+            return
+        }
+        if sensor == .mic && enable && !usesUSBMicrophone && micDestination == nil {
+            message = String(localized: "请先选择可用的麦克风输出设备")
             return
         }
         message = ""
@@ -567,11 +579,11 @@ final class MacSession: ObservableObject {
         permission = CGPreflightScreenCaptureAccess() || CGRequestScreenCaptureAccess()
         guard permission else {
             stopScreen()
-            message = "请在「录屏与系统录音」中允许映伴，再打开副屏"
+            message = String(localized: "请在「录屏与系统录音」中允许映伴，再打开副屏")
             return
         }
         screenOn = true
-        desktopInfo = "正在准备"
+        desktopInfo = String(localized: "正在准备")
         playback.latest = nil
         codec = ""
         display.start(settings.constrained(to: capabilities), panel: panel, hevc: capabilities.hevc, link: link)

@@ -96,8 +96,8 @@ enum Message: Codable {
     case hello(version: Int, panel: Panel, capabilities: DisplayCapabilities, key: Data?, directAccess: Bool)
     case directAccess(Bool)
     case lens(LensSettings)
-    case microphoneGain(Float)
-    case microphoneRate(MicrophoneRate)
+    case microphoneGain(Float, limiter: Bool)
+    case microphoneRate(Int)
     case usbOutputRate(Int)
     case microphoneLevel(Double)
     case capabilities(DisplayCapabilities)
@@ -177,9 +177,9 @@ final class Link {
         pulse.setEventHandler { [weak self] in
             guard let self else { return }
             if self.frames.timedOut(at: ProcessInfo.processInfo.systemUptime) {
-                self.close("画面确认超时，请重新连接")
+                self.close(String(localized: "画面确认超时，请重新连接"))
             } else if DispatchTime.now().uptimeNanoseconds - self.lastReceive.uptimeNanoseconds > 8_000_000_000 {
-                self.close("设备响应超时，请重新连接")
+                self.close(String(localized: "设备响应超时，请重新连接"))
             } else if self.ready {
                 self.transmit(.pulse)
             }
@@ -189,9 +189,9 @@ final class Link {
         connection.stateUpdateHandler = { [weak self] state in
             switch state {
             case .ready: self?.begin()
-            case .failed(.tls): self?.close("配对失败，请核对手机上最新的配对码")
-            case .failed(let error), .waiting(let error): self?.close("连接中断 · \(error.localizedDescription)")
-            case .cancelled: self?.close("连接已断开")
+            case .failed(.tls): self?.close(String(localized: "配对失败，请核对手机上最新的配对码"))
+            case .failed(let error), .waiting(let error): self?.close(String(localized: "连接中断，\(error.localizedDescription)"))
+            case .cancelled: self?.close(String(localized: "连接已断开"))
             default: break
             }
         }
@@ -216,7 +216,7 @@ final class Link {
 
     func send(_ message: Message) {
         do { transmit(.message, try JSONEncoder().encode(message)) }
-        catch { close("无法发送控制消息") }
+        catch { close(String(localized: "无法发送控制消息")) }
     }
 
     func sendSound(_ data: Data) {
@@ -228,7 +228,7 @@ final class Link {
 
     private func transmit(_ kind: Kind, _ data: Data = Data()) {
         guard kind.accepts(data.count) else {
-            DispatchQueue.main.async { [weak self] in self?.close("媒体数据长度异常") }
+            DispatchQueue.main.async { [weak self] in self?.close(String(localized: "媒体数据长度异常")) }
             return
         }
         var packet = Data(capacity: 5 + data.count)
@@ -236,7 +236,7 @@ final class Link {
         packet.appendBig(UInt32(data.count))
         packet.append(data)
         connection.send(content: packet, completion: .contentProcessed { [weak self] error in
-            if let error { self?.close("发送中断 · \(error.localizedDescription)") }
+            if let error { self?.close(String(localized: "发送中断，\(error.localizedDescription)")) }
         })
     }
 
@@ -245,7 +245,7 @@ final class Link {
             guard let self else { return }
             let size = Int(header.bigUInt32(at: 1))
             guard let kind = Kind(rawValue: header[header.startIndex]), kind.accepts(size) else {
-                self.close("收到无法识别的数据，请检查两端版本")
+                self.close(String(localized: "收到无法识别的数据，请检查两端版本"))
                 return
             }
             if size == 0 {
@@ -261,7 +261,7 @@ final class Link {
         connection.receive(minimumIncompleteLength: size, maximumLength: size) { [weak self] data, _, _, error in
             guard let self, !self.closed else { return }
             guard let data, data.count == size else {
-                self.close(error?.localizedDescription ?? "对方已断开")
+                self.close(error?.localizedDescription ?? String(localized: "对方已断开"))
                 return
             }
             then(data)
@@ -273,7 +273,7 @@ final class Link {
         switch kind {
         case .message:
             do { onMessage(try JSONDecoder().decode(Message.self, from: body)) }
-            catch { close("两端协议不兼容，请使用同一版本") }
+            catch { close(String(localized: "两端协议不兼容，请使用同一版本")) }
         case .video:
             onVideo(body)
             transmit(.videoAck)

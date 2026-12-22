@@ -1,0 +1,5 @@
+"CFBundleDisplayName" = "SideLens";
+"CFBundleName" = "SideLens";
+"NSLocalNetworkUsageDescription" = "Discover devices on the same local network and, after pairing, transfer the desktop, camera, and audio.";
+"NSCameraUsageDescription" = "Send the phone picture to the virtual camera you choose.";
+"NSScreenCaptureUsageDescription" = "Send the selected Mac desktop to the connected device only while the secondary display is on.";

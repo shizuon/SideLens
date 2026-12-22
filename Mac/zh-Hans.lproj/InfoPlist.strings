@@ -1,0 +1,5 @@
+"CFBundleDisplayName" = "映伴";
+"CFBundleName" = "映伴";
+"NSLocalNetworkUsageDescription" = "在同一局域网发现设备，通过配对后传输桌面、摄像头和声音。";
+"NSCameraUsageDescription" = "把手机画面发送到你选择的虚拟摄像头。";
+"NSScreenCaptureUsageDescription" = "仅在开启副屏时，把选中的 Mac 桌面发送到连接的设备。";

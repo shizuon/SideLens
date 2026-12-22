@@ -3,6 +3,48 @@ import XCTest
 @testable import SideLens
 
 final class MicrophoneDeviceTests: XCTestCase {
+    func testOnlySupportedRatesAreOfferedForEachDevice() {
+        let usb = AudioValueRange(mMinimum: 44100, mMaximum: 44100)
+        let studio = AudioValueRange(mMinimum: 48000, mMaximum: 48000)
+        let high = AudioValueRange(mMinimum: 96000, mMaximum: 96000)
+        XCTAssertEqual(MicrophoneOutput.Rates(current: 44100, ranges: [usb]).choices, [44100])
+        XCTAssertEqual(MicrophoneOutput.Rates(current: 48000, ranges: [studio]).choices, [48000])
+        let pair = MicrophoneOutput.Rates(current: 44100, ranges: [studio, usb, usb])
+        XCTAssertEqual(pair.current, 44100)
+        XCTAssertEqual(pair.choices, [44100, 48000])
+        XCTAssertEqual(MicrophoneOutput.Rates(current: 96000, ranges: [studio, high]).choices, [48000, 96000])
+        let range = AudioValueRange(mMinimum: 44100, mMaximum: 48000)
+        XCTAssertEqual(MicrophoneOutput.Rates(current: 45000, ranges: [range]).choices, [44100, 45000, 48000])
+        XCTAssertEqual(MicrophoneOutput.Rates(current: 32000, ranges: []).choices, [32000])
+    }
+
+    func testLimiterCatchesPeaksAndReleasesAcrossPackets() {
+        let buffer = SoundBuffer()
+        var block = [Int16](repeating: 2048, count: 960)
+        func process(_ gain: Float, limiter: Bool = true) -> [Float] {
+            buffer.append(block.withUnsafeBytes { Data($0) }, gain: gain, limiter: limiter)
+            var rendered = [Float](repeating: 0, count: block.count)
+            buffer.render(&rendered, frames: block.count, channels: 1)
+            return rendered
+        }
+        block[958] = .max
+        block[959] = .min
+        let output = process(4)
+        XCTAssertEqual(output[0], 0.25)
+        XCTAssertEqual(output[958], Sound.ceiling, accuracy: 0.00001)
+        XCTAssertEqual(output[959], -Sound.ceiling, accuracy: 0.00001)
+        block[958] = 2048
+        block[959] = 2048
+        let release = process(4)
+        XCTAssertLessThan(release[0], release[959])
+        XCTAssertLessThan(release[959], 0.25)
+        for _ in 0..<15 { _ = process(4) }
+        XCTAssertEqual(process(4)[0], 0.25, accuracy: 0.001)
+        XCTAssertEqual(process(15, limiter: false)[0], 0.9375)
+        XCTAssertEqual(process(15)[0], Sound.ceiling, accuracy: 0.00001)
+        XCTAssertEqual(process(0, limiter: false), [Float](repeating: 0, count: block.count))
+    }
+
     func testUSBInputDoesNotOpenAsVirtualOutput() {
         XCTAssertThrowsError(try MicrophoneOutput(uid: MicrophoneOutput.usbRouteID))
         let phones = allDevices().filter { device in

@@ -115,7 +115,7 @@ final class StreamPicture: NSObject, @MainActor AVPictureInPictureControllerDele
     private var controller: AVPictureInPictureController?
     private var call: CallPicture?
     private var screen: FloatingVideo?
-    private var possible: NSKeyValueObservation?
+    private var startRequest: Task<Void, Never>?
     private var timeout: Task<Void, Never>?
     private var restoring = false
     private var paused = false
@@ -155,16 +155,24 @@ final class StreamPicture: NSObject, @MainActor AVPictureInPictureControllerDele
         pip.requiresLinearPlayback = true
         pip.canStartPictureInPictureAutomaticallyFromInline = false
         controller = pip
-        possible = pip.observe(\.isPictureInPicturePossible, options: [.initial, .new]) { [weak self] target, _ in
-            Task { @MainActor in
-                guard let self, self.controller === target, self.possible != nil, target.isPictureInPicturePossible else { return }
-                self.possible = nil
-                target.startPictureInPicture()
+        // After returning inline, AVKit can briefly report possible before
+        // the system window is ready and ignore start without a callback.
+        startRequest = Task { [weak self, weak pip] in
+            for delay in [100, 350, 700] {
+                do {
+                    try await Task.sleep(for: .milliseconds(delay))
+                    while pip?.isPictureInPicturePossible == false {
+                        try await Task.sleep(for: .milliseconds(100))
+                    }
+                } catch { return }
+                guard let pip, self?.controller === pip, !pip.isPictureInPictureActive else { return }
+                pip.startPictureInPicture()
             }
         }
-        timeout = Task { [weak self] in
+        timeout = Task { [weak self, weak pip] in
             do { try await Task.sleep(for: .seconds(5)) } catch { return }
-            self?.finish("系统暂时无法启动画中画，请检查画中画设置")
+            guard let self, let pip, self.controller === pip else { return }
+            self.finish("画中画启动超时，请重试")
         }
     }
 
@@ -202,9 +210,10 @@ final class StreamPicture: NSObject, @MainActor AVPictureInPictureControllerDele
     }
 
     func reset() {
+        startRequest?.cancel()
+        startRequest = nil
         timeout?.cancel()
         timeout = nil
-        possible = nil
         controller?.delegate = nil
         controller?.contentSource = nil
         controller = nil
@@ -223,6 +232,11 @@ final class StreamPicture: NSObject, @MainActor AVPictureInPictureControllerDele
         let returning = restoring
         reset()
         onStop(returning, error)
+    }
+
+    func pictureInPictureControllerWillStartPictureInPicture(_ controller: AVPictureInPictureController) {
+        startRequest?.cancel()
+        startRequest = nil
     }
 
     func pictureInPictureControllerDidStartPictureInPicture(_ controller: AVPictureInPictureController) {

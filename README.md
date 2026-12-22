@@ -108,7 +108,8 @@ Mac 的「副屏设置」在 Wi-Fi 模式提供可选的「无线流畅模式」
 - 独立相机使用 `SideLensCamera` 方案，包含管理应用和 `SideLensCameraExtension` 系统扩展。在 Xcode 登录有系统扩展和 App Groups 权限的 Apple 开发团队，登记开发用 Mac，把 `DEVELOPMENT_TEAM` 环境变量设为团队 ID，运行 `Tools/Package.sh camera` 生成开发签名的 `dist/SideLens-Camera.zip`。管理应用与扩展需使用同一团队，更新时同步递增两者的构建号。
 - 运行 `Tools/Package.sh phone` 生成待签名 IPA。真机运行需要有效签名和适配该设备的描述文件。个人团队安装到期后需要用 Xcode 重新签名安装。
 - 运行 `Microphone/build.sh` 生成驱动和安装包，详见 [麦克风说明](Microphone/README.md)。
-- 用 Xcode 对 SideLens 执行 Test，覆盖发送窗口、帧间隔、配对、音频以及无线助手的状态恢复。SideLensMobile 的 UI 测试使用 iPhone 模拟器。
+- 用 Xcode 对 SideLens 执行 Test，覆盖发送窗口、帧间隔、配对、音频以及无线助手的状态恢复。SideLensMobile 的配对界面测试可在 iPhone 模拟器运行。
+- 画中画复测需要真机。保持映伴连接并开启前摄，单独运行 `PairingTests/testReopenPictureInPictureWithCamera`。测试连续三次开启画中画并从主屏幕返回映伴，检查相机和画中画按钮是否恢复。
 - 已允许录屏且没有正在使用的映伴副屏时，运行 `Tools/check-loopback.sh` 验证扩展、旋转、双向视频、PCM 和断开清理。加 `--camera` 会在 SideLens Camera 空闲时用独立进程检查生成的测试图，读取端需允许相机访问。
 
 [开源组件与署名](THIRD_PARTY.md) · [GPL v3](LICENSE)

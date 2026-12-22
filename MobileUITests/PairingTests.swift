@@ -2,6 +2,29 @@ import XCTest
 
 @MainActor
 final class PairingTests: XCTestCase {
+    #if !targetEnvironment(simulator)
+    func testReopenPictureInPictureWithCamera() throws {
+        let app = XCUIApplication()
+        let home = XCUIApplication(bundleIdentifier: "com.apple.springboard").icons.firstMatch
+        let start = app.buttons["开启画中画"]
+        let flip = app.buttons["翻转"]
+        let center = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+        app.activate()
+        if !start.exists { center.tap() }
+        try XCTSkipUnless(flip.waitForExistence(timeout: 2), "请先在真机连接映伴并开启相机")
+        for _ in 0..<3 {
+            XCTAssertTrue(start.waitForExistence(timeout: 3))
+            start.tap()
+            XCTAssertTrue(home.waitForExistence(timeout: 5))
+            app.activate()
+            XCTAssertTrue(home.waitForNonExistence(timeout: 5))
+            if !start.waitForExistence(timeout: 1) { center.tap() }
+            XCTAssertTrue(flip.waitForExistence(timeout: 3))
+            XCTAssertTrue(start.exists)
+        }
+    }
+    #endif
+
     func testLandscapePairingAndReturnToUSB() throws {
         let device = XCUIDevice.shared
         let app = XCUIApplication()

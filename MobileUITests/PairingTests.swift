@@ -30,7 +30,7 @@ final class PairingTests: XCTestCase {
         let adjust = app.buttons["调节"]
         let inset = app.buttons["相机小窗"]
         let zoom = app.sliders["缩放"]
-        let mirror = app.switches["镜像翻转"]
+        let mirror = app.buttons["镜像翻转"]
         app.activate()
         if !adjust.exists {
             app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
@@ -49,14 +49,18 @@ final class PairingTests: XCTestCase {
         inset.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
             .press(forDuration: 0.1, thenDragTo: corner)
         XCTAssertLessThan(inset.frame.midX, app.frame.midX)
-        XCTAssertLessThan(inset.frame.maxY, app.staticTexts["镜头"].frame.minY)
+        XCTAssertLessThan(inset.frame.maxY, zoom.frame.minY)
         for orientation in [UIDeviceOrientation.portrait, .landscapeLeft, .landscapeRight] {
             device.orientation = orientation
             XCTAssertTrue(zoom.waitForExistence(timeout: 2))
-            for button in [inset, adjust, zoom, mirror, app.buttons["交换主画面与小窗"], app.buttons["结束连接"]] {
+            for button in [inset, adjust, mirror, app.buttons["复位"], app.buttons["交换主画面与小窗"], app.buttons["结束连接"]] {
                 XCTAssertTrue(button.isHittable)
                 XCTAssertTrue(app.frame.contains(button.frame))
+                XCTAssertGreaterThanOrEqual(button.frame.width, 44, button.label)
+                XCTAssertGreaterThanOrEqual(button.frame.height, 44, button.label)
             }
+            XCTAssertTrue(zoom.isHittable)
+            XCTAssertTrue(app.frame.contains(zoom.frame))
             XCTAssertFalse(inset.frame.intersects(zoom.frame))
             XCTAssertFalse(inset.frame.intersects(mirror.frame))
         }

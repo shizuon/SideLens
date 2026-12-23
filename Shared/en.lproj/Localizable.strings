@@ -69,6 +69,7 @@
 "完整显示画面" = "Fit to Screen";
 "完成" = "Done";
 "对方已断开" = "The other device disconnected.";
+"对焦曝光" = "AE/AF";
 "将移除对“%@”的授权并断开它的连接，下次使用 Wi-Fi 需要重新配对。" = "This will disconnect “%@” and revoke its access. Pair again to use Wi-Fi.";
 "已暂停 AWDL，隔空投送和接力可能暂时不可用。" = "AWDL is paused. AirDrop and Handoff may be temporarily unavailable.";
 "已连接" = "Connected";

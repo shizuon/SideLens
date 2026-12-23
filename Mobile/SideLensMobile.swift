@@ -216,9 +216,9 @@ private struct PhoneHome: View {
             }
             if visible {
                 let adjusting = showLens && phone.camera
-                let sidePanel = wide && adjusting && ((both && showInset) || !phone.error.isEmpty)
-                VStack(spacing: 10) {
-                    HStack(spacing: wide ? 12 : 5) {
+                let sidePanel = wide && adjusting
+                VStack(spacing: 6) {
+                    HStack(spacing: 6) {
                         Button {
                             hide?.cancel()
                             showPairings = true
@@ -227,36 +227,42 @@ private struct PhoneHome: View {
                                 Image(systemName: phone.directAccess ? "checkmark.shield.fill" : "lock.fill")
                                     .foregroundStyle(Ink.mint)
                                 Text(phone.title.isEmpty ? phone.transport.rawValue : phone.transport.rawValue + " " + phone.title)
-                                    .lineLimit(2).multilineTextAlignment(.leading).minimumScaleFactor(0.85)
+                                    .lineLimit(1).minimumScaleFactor(0.85)
                             }
-                            .font(.system(size: 13, weight: .medium))
-                            .padding(.horizontal, 10).frame(height: 44).background(.ultraThinMaterial, in: Capsule())
+                            .font(.system(size: 12, weight: .medium))
+                            .padding(.horizontal, 10).frame(height: 44)
+                            .background(topBar).contentShape(Rectangle())
                         }
                         .buttonStyle(.plain).accessibilityLabel("已配对的 Mac")
                         Spacer(minLength: 0)
-                        if both {
-                            quick("arrow.left.arrow.right", "交换主画面与小窗") { exchange() }
-                            quick(showInset ? "rectangle.inset.bottomright.filled" : "rectangle.dashed",
-                                  showInset ? LocalizedStringKey("隐藏小窗") : LocalizedStringKey("显示小窗")) {
-                                showInset.toggle()
-                            }
-                        }
                         if phone.hasDesktop || phone.camera {
-                            if StreamPicture.supported {
-                                quick(phone.pictureActive ? "pip.exit" : "pip.enter",
-                                      phone.pictureActive ? LocalizedStringKey("退出画中画") : LocalizedStringKey("开启画中画")) {
-                                    phone.togglePicture(floatingLayout)
+                            HStack(spacing: 0) {
+                                if both {
+                                    quick("arrow.left.arrow.right", "交换主画面与小窗") { exchange() }
+                                    quick(showInset ? "rectangle.inset.bottomright.filled" : "rectangle.dashed",
+                                          showInset ? LocalizedStringKey("隐藏小窗") : LocalizedStringKey("显示小窗")) {
+                                        showInset.toggle()
+                                    }
                                 }
-                                .disabled(phone.picturePreparing || phone.pending != nil)
+                                if StreamPicture.supported {
+                                    quick(phone.pictureActive ? "pip.exit" : "pip.enter",
+                                          phone.pictureActive ? LocalizedStringKey("退出画中画") : LocalizedStringKey("开启画中画")) {
+                                        phone.togglePicture(floatingLayout)
+                                    }
+                                    .disabled(phone.picturePreparing || phone.pending != nil)
+                                }
+                                if phone.camera || full != safe {
+                                    quick(fillScreen ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right",
+                                          fillScreen ? LocalizedStringKey("完整显示画面") : LocalizedStringKey("铺满可用屏幕")) { fillScreen.toggle() }
+                                }
                             }
-                            if phone.camera || full != safe {
-                                quick(fillScreen ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right",
-                                      fillScreen ? LocalizedStringKey("完整显示画面") : LocalizedStringKey("铺满可用屏幕")) { fillScreen.toggle() }
-                            }
+                            .background(topBar)
                         }
                         quick("xmark", "结束连接") { phone.disconnect() }
+                            .background(topBar.frame(width: 34))
+                            .padding(.trailing, -5)
                     }
-                    HStack(spacing: 12) {
+                    HStack(alignment: .top, spacing: 12) {
                         if sidePanel && trailing { lens }
                         VStack(spacing: 10) {
                             Color.clear
@@ -267,9 +273,9 @@ private struct PhoneHome: View {
                         if sidePanel && !trailing { lens }
                     }
                     if adjusting && !sidePanel { lens }
-                    controls(wide: wide)
+                    controls
                 }
-                .padding(.horizontal, 14).padding(.top, wide ? 10 : 7).padding(.bottom, 10)
+                .padding(.horizontal, 12).padding(.top, 5).padding(.bottom, 8)
                 .transition(.opacity)
                 .zIndex(3)
             }
@@ -283,7 +289,7 @@ private struct PhoneHome: View {
         let buffer = camera ? phone.preview.image : phone.monitor.image
         let aspect = buffer.map { CGFloat(CVPixelBufferGetWidth($0)) / CGFloat(CVPixelBufferGetHeight($0)) }
             ?? (wide ? CGFloat(16) / 9 : CGFloat(9) / 16)
-        let length: CGFloat = wide ? 160 : 168
+        let length: CGFloat = wide ? 136 : 144
         let height = min(length / max(1, aspect), area.height, area.width / aspect)
         let width = height * aspect
         let x = trailing ? area.maxX - width : area.minX
@@ -297,8 +303,8 @@ private struct PhoneHome: View {
     private func layer(camera: Bool, inset: Bool, frame: CGRect) -> some View {
         VideoPreview(surface: camera ? phone.preview : phone.monitor, fill: camera && !inset && fillScreen)
             .frame(width: frame.width, height: frame.height)
-            .clipShape(RoundedRectangle(cornerRadius: inset ? 13 : 0))
-            .overlay(RoundedRectangle(cornerRadius: 13).stroke(.white.opacity(inset ? 0.3 : 0)))
+            .clipShape(RoundedRectangle(cornerRadius: inset ? 11 : 0))
+            .overlay(RoundedRectangle(cornerRadius: 11).stroke(.white.opacity(inset ? 0.3 : 0)))
             .shadow(color: .black.opacity(inset ? 0.35 : 0), radius: 10)
             .contentShape(Rectangle())
             .onTapGesture {
@@ -315,10 +321,20 @@ private struct PhoneHome: View {
         scheduleHide()
     }
 
+    private func controlBackground(_ shape: some Shape) -> some View {
+        shape.fill(.ultraThinMaterial)
+            .overlay(shape.fill(Ink.background.opacity(0.76)))
+            .overlay(shape.stroke(Ink.rule))
+    }
+
+    private var topBar: some View {
+        controlBackground(Capsule()).frame(height: 34)
+    }
+
     private func quick(_ icon: String, _ title: LocalizedStringKey, action: @escaping () -> Void) -> some View {
         Button { action(); scheduleHide() } label: {
-            Image(systemName: icon).font(.system(size: 16, weight: .medium))
-                .frame(width: 44, height: 44).background(.ultraThinMaterial, in: Circle())
+            Image(systemName: icon).font(.system(size: 15, weight: .medium))
+                .frame(width: 44, height: 44).contentShape(Rectangle())
         }.buttonStyle(.plain).accessibilityLabel(title)
     }
 
@@ -340,8 +356,8 @@ private struct PhoneHome: View {
         .background(Ink.panel, in: RoundedRectangle(cornerRadius: 15))
     }
 
-    private func controls(wide: Bool) -> some View {
-        HStack(spacing: wide ? 12 : 5) {
+    private var controls: some View {
+        HStack(spacing: 2) {
             channel("display", "副屏", phone.screenOn, Ink.mint) { phone.requestDisplay() }
             channel(phone.camera ? "video.fill" : "video.slash", "相机", phone.camera, Ink.ice) { phone.toggle(.camera) }
                 .disabled(phone.pending != nil)
@@ -350,16 +366,19 @@ private struct PhoneHome: View {
                     phone.mic, Ink.amber) { phone.toggle(.mic) }
                 .disabled(phone.pending != nil)
                 .overlay(alignment: .bottom) {
-                    if phone.mic { LevelBar(value: phone.level).frame(width: 38).padding(.bottom, 4) }
+                    if phone.mic {
+                        LevelBar(value: phone.level).frame(width: 28)
+                            .scaleEffect(x: 1, y: 0.65).allowsHitTesting(false)
+                    }
                 }
             if phone.camera {
-                Divider().frame(height: 24)
+                Divider().frame(height: 22).padding(.horizontal, 2)
                 channel("camera.rotate", "翻转", false, .white) { phone.flip() }
                 channel("slider.horizontal.3", "调节", showLens, Ink.ice) { showLens.toggle() }
             }
         }
-        .padding(7).background(.ultraThinMaterial, in: Capsule())
-        .overlay(Capsule().stroke(Ink.rule))
+        .padding(.horizontal, 10).padding(.vertical, 4)
+        .background(controlBackground(Capsule()))
     }
 
     private func channel(_ icon: String, _ title: LocalizedStringKey, _ enabled: Bool, _ color: Color,
@@ -368,48 +387,66 @@ private struct PhoneHome: View {
             action()
             scheduleHide()
         } label: {
-            VStack(spacing: 4) {
-                Image(systemName: icon).font(.system(size: 17, weight: .medium)).frame(height: 21)
-                Text(title).font(.system(size: 11, weight: .medium)).lineLimit(1).minimumScaleFactor(0.8)
+            VStack(spacing: 2) {
+                Image(systemName: icon).font(.system(size: 16, weight: .medium)).frame(height: 18)
+                Text(title).font(.system(size: 11, weight: .medium)).lineLimit(1).minimumScaleFactor(0.85)
             }
-            .foregroundStyle(enabled ? color : .white.opacity(0.82))
-            .frame(minWidth: 45, maxWidth: 63, minHeight: 55)
-            .background(enabled ? color.opacity(0.16) : .clear, in: Capsule())
+            .foregroundStyle(enabled ? color : .white.opacity(0.85))
+            .frame(minWidth: 44, maxWidth: 54, minHeight: 44)
             .contentShape(Rectangle())
         }.buttonStyle(.plain).accessibilityValue(enabled ? LocalizedStringKey("开启") : LocalizedStringKey("关闭"))
     }
 
     private var lens: some View {
         let settings = Binding(get: { phone.lens }, set: phone.setLens)
-        return VStack(spacing: 10) {
-            HStack {
-                Text("镜头").font(.headline).lineLimit(1).minimumScaleFactor(0.8)
-                Spacer(minLength: 0)
-                Button { settings.locked.wrappedValue.toggle() } label: {
-                    Text(phone.lens.locked ? LocalizedStringKey("解除锁定") : LocalizedStringKey("锁定对焦和曝光"))
-                        .frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())
-                }
-                Button { phone.resetLens() } label: {
-                    Text("复位").frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())
-                }
-            }.font(.system(size: 14))
-            HStack {
-                Image(systemName: "plus.magnifyingglass").frame(width: 22)
-                Slider(value: settings.zoom, in: 1...3, step: 0.1).accessibilityLabel("缩放")
-                Text("\(phone.lens.zoom, specifier: "%.1f")×").frame(width: 48)
+        return VStack(spacing: 0) {
+            VStack(spacing: 0) {
+                HStack {
+                    Image(systemName: "plus.magnifyingglass").frame(width: 18)
+                    Slider(value: settings.zoom, in: 1...3, step: 0.1).accessibilityLabel("缩放")
+                    Text("\(phone.lens.zoom, specifier: "%.1f")×").frame(width: 35, alignment: .trailing)
+                }.frame(height: 44)
+                HStack {
+                    Image(systemName: "sun.max").frame(width: 18)
+                    Slider(value: settings.exposure, in: -2...2, step: 0.1).accessibilityLabel("曝光补偿")
+                    Text("\(phone.lens.exposure, specifier: "%+.1f")").frame(width: 35, alignment: .trailing)
+                }.frame(height: 44)
             }
-            HStack {
-                Image(systemName: "sun.max").frame(width: 22)
-                Slider(value: settings.exposure, in: -2...2, step: 0.1).accessibilityLabel("曝光补偿")
-                Text("\(phone.lens.exposure, specifier: "%+.1f")").frame(width: 48)
+            .controlSize(.small)
+            .monospacedDigit().padding(.horizontal, 13).padding(.top, 4)
+            Divider().padding(.horizontal, 12)
+            HStack(spacing: 3) {
+                lensAction(phone.lens.locked ? "lock.fill" : "lock.open", "对焦曝光", active: phone.lens.locked) {
+                    settings.locked.wrappedValue.toggle()
+                }
+                .accessibilityLabel(phone.lens.locked ? LocalizedStringKey("解除锁定") : LocalizedStringKey("锁定对焦和曝光"))
+                lensAction("arrow.left.and.right.righttriangle.left.righttriangle.right", "镜像", active: phone.lens.mirrored) {
+                    settings.mirrored.wrappedValue.toggle()
+                }
+                .accessibilityLabel("镜像翻转")
+                lensAction("arrow.counterclockwise", "复位") { phone.resetLens() }
             }
-            Toggle("镜像翻转", isOn: settings.mirrored)
-                .font(.system(size: 14))
-                .tint(Ink.ice)
+            .padding(.horizontal, 4)
         }
-        .monospacedDigit().font(.system(size: 13))
-        .padding(.horizontal, 16).padding(.top, 4).padding(.bottom, 14).frame(maxWidth: 360)
-        .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 20))
+        .font(.system(size: 12, weight: .medium)).frame(width: 252)
+        .background(controlBackground(RoundedRectangle(cornerRadius: 16)))
+        .accessibilityElement(children: .contain).accessibilityLabel("镜头")
+    }
+
+    private func lensAction(_ icon: String, _ title: LocalizedStringKey, active: Bool = false,
+                            action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack(spacing: 5) {
+                Image(systemName: icon)
+                Text(title)
+            }
+            .foregroundStyle(active ? Ink.ice : .white)
+            .frame(maxWidth: .infinity, minHeight: 32)
+            .background(active ? Ink.ice.opacity(0.14) : .clear, in: RoundedRectangle(cornerRadius: 10))
+            .frame(height: 44).contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(active ? .isSelected : [])
     }
 
     private func scheduleHide() {

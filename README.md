@@ -9,7 +9,8 @@
 1. Open SideLens on both devices. Connect your unlocked iPhone with a data cable, trust the Mac and click **Connect iPhone**. For Wi-Fi, choose **Wi-Fi** on both devices and enter the code shown on the phone.
 2. Click the **Display**, **Camera** or **Mic** icon on the left to turn that feature on or off. A colored icon means it’s on. Approve camera and microphone access on your iPhone when prompted.
 3. Choose **Output** next to Camera or Mic. Select the same device as the input in your recording or meeting app. To use **iPhone USB Input**, enable the iPhone in Audio MIDI Setup before connecting. Other audio playing on your phone can reach this input.
-4. Use the speaker button to mute without losing your gain setting. **Limiter** is on by default. The highlighted sample rate is the current rate on the Mac. Turn off the mic to switch rates on a device that offers multiple options.
+4. On iPhone, tap **Adjust** to change zoom and exposure. Tap **AE/AF** to lock focus and exposure, **Mirror** to flip the camera image horizontally, or **Reset** to restore the defaults.
+5. Use the speaker button to mute without losing your gain setting. **Limiter** is on by default. The highlighted sample rate is the current rate on the Mac. Turn off the mic to switch rates on a device that offers multiple options.
 
 ## 日常使用
 
@@ -37,8 +38,8 @@
 - 右上角小窗按钮负责隐藏和恢复。隐藏后仍可用 **⇄** 切换主画面。两路视频和麦克风继续工作。
 - 拖动小窗可以吸附到四角。打开「调节」后，竖屏的小窗会避开下方的面板，横屏的面板会移到小窗另一侧。收起面板几秒后，工具栏自动隐藏，轻点主画面可以重新显示。
 - 扩展模式默认铺到屏幕边缘。带刘海或灵动岛的 iPhone 可以点右上角的斜箭头，选择「完整显示画面」，让桌面避开屏幕缺口。iPhone SE 单独显示副屏时会用满整块屏幕。镜像模式保持来源比例，宽高比不同时两侧或上下会留黑。
-- 打开相机后，在 Mac 的「摄像头」一行点滑杆图标，或在手机上点「调节」。两端同步缩放（1.0× 至 3.0×）、曝光补偿（−2 至 +2 EV）、对焦和曝光锁定以及镜像翻转。点「复位」恢复 1.0×、0 EV 和自动对焦曝光，并关闭镜像。Mac 可选前置或后置，手机用「翻转」切换。换镜头时恢复默认参数。
-- 开启「镜像翻转」后，手机预览和传给 Mac 的画面会一起左右翻转。相机占主画面时，铺满模式会裁掉取景边缘，传给 Mac 的画面保留原始比例。
+- 打开相机后，点手机底部的「调节」。上面的滑杆控制缩放（1.0× 至 3.0×），下面的滑杆控制曝光补偿（−2 至 +2 EV）。点「对焦曝光」锁定当前焦点和曝光，再点一次解除锁定。点「复位」恢复 1.0×、0 EV 和自动对焦曝光，并关闭镜像。Mac「摄像头」旁的滑杆按钮也能修改这些设置，两端实时同步。
+- 「翻转」切换前后摄像头，切换时恢复默认镜头参数。「调节」里的「镜像」让手机预览和传给 Mac 的画面一起左右翻转。相机占主画面时，铺满模式会裁掉取景边缘，传给 Mac 的画面保留原始比例。
 
 ### 在其他 App 上方显示画中画
 

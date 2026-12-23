@@ -32,6 +32,7 @@ private struct PhoneHome: View {
     @State private var hide: Task<Void, Never>?
     @State private var showInset = true
     @State private var cameraPrimary = false
+    @State private var insetArea = CGRect.zero
     @GestureState private var drag = CGSize.zero
     @AppStorage("edgeToEdge") private var fillScreen = true
     @State private var top = true
@@ -96,7 +97,7 @@ private struct PhoneHome: View {
             if !phone.error.isEmpty { showControls = true }
         }
         .alert(confirmTitle, isPresented:
-            Binding(get: { phone.confirm != nil }, set: { if !$0 { phone.confirm = nil } }),
+            Binding(get: { phone.confirm != nil }, set: { if !$0 && phone.confirm != nil { phone.confirm = nil } }),
             presenting: phone.confirm) { sensor in
                 Button("暂不开启", role: .cancel) { phone.decline() }
                 Button("允许") { phone.toggle(sensor) }
@@ -164,21 +165,23 @@ private struct PhoneHome: View {
     }
 
     private func stage(wide: Bool, content: CGSize, insets: EdgeInsets) -> some View {
-        let width = content.width + (fillScreen ? insets.leading + insets.trailing : 0)
-        let height = content.height + (fillScreen ? insets.top + insets.bottom : 0)
-        let offsetX = fillScreen ? (insets.trailing - insets.leading) / 2 : 0
-        let offsetY = fillScreen ? (insets.bottom - insets.top) / 2 : 0
+        let safe = CGRect(origin: .zero, size: content)
+        let full = CGRect(x: -insets.leading, y: -insets.top,
+                          width: content.width + insets.leading + insets.trailing,
+                          height: content.height + insets.top + insets.bottom)
+        let main = fillScreen ? full : safe
+        let both = phone.hasDesktop && phone.camera
+        let mainCamera = phone.camera && (!phone.hasDesktop || cameraPrimary)
+        let visible = showControls || showLens || !phone.error.isEmpty
+        let area = visible ? insetArea : safe.insetBy(dx: 12, dy: 12)
+        let inset = insetFrame(camera: !mainCamera, wide: wide, area: area)
         return ZStack {
             Color.black.ignoresSafeArea()
-            let both = phone.hasDesktop && phone.camera
-            let mainCamera = phone.camera && (!phone.hasDesktop || cameraPrimary)
             if phone.hasDesktop && (!mainCamera || showInset) {
-                layer(camera: false, inset: mainCamera, wide: wide, content: content,
-                      size: CGSize(width: width, height: height), offset: CGSize(width: offsetX, height: offsetY))
+                layer(camera: false, inset: mainCamera, frame: mainCamera ? inset : main)
             }
             if phone.camera && (mainCamera || showInset) {
-                layer(camera: true, inset: !mainCamera, wide: wide, content: content,
-                      size: CGSize(width: width, height: height), offset: CGSize(width: offsetX, height: offsetY))
+                layer(camera: true, inset: !mainCamera, frame: mainCamera ? main : inset)
             }
             if !phone.hasDesktop && !phone.camera {
                 VStack(spacing: 14) {
@@ -192,8 +195,7 @@ private struct PhoneHome: View {
             }
             if both && showInset {
                 let isCamera = !mainCamera
-                let size = insetSize(camera: isCamera, wide: wide)
-                Color.clear.frame(width: size.width, height: size.height)
+                Color.clear.frame(width: inset.width, height: inset.height)
                     .contentShape(Rectangle())
                     .onTapGesture { exchange() }
                     .gesture(DragGesture(minimumDistance: 8, coordinateSpace: .named("stage"))
@@ -205,32 +207,34 @@ private struct PhoneHome: View {
                             }
                             scheduleHide()
                         })
-                    .position(insetCenter(size: size, content: content))
+                    .position(x: inset.midX, y: inset.midY)
                     .accessibilityElement()
                     .accessibilityLabel(isCamera ? LocalizedStringKey("相机小窗") : LocalizedStringKey("桌面小窗"))
                     .accessibilityHint("轻点与主画面交换，拖动可移到四角")
                     .accessibilityAddTraits(.isButton)
                     .zIndex(2)
             }
-            if showControls || showLens || !phone.error.isEmpty {
+            if visible {
+                let adjusting = showLens && phone.camera
+                let sidePanel = wide && adjusting && ((both && showInset) || !phone.error.isEmpty)
                 VStack(spacing: 10) {
-                    HStack(spacing: 12) {
+                    HStack(spacing: wide ? 12 : 5) {
                         Button {
                             hide?.cancel()
                             showPairings = true
                         } label: {
-                            HStack(spacing: 7) {
+                            HStack(spacing: 5) {
                                 Image(systemName: phone.directAccess ? "checkmark.shield.fill" : "lock.fill")
                                     .foregroundStyle(Ink.mint)
                                 Text(phone.title.isEmpty ? phone.transport.rawValue : phone.transport.rawValue + " " + phone.title)
-                                    .lineLimit(1).minimumScaleFactor(0.75)
+                                    .lineLimit(2).multilineTextAlignment(.leading).minimumScaleFactor(0.85)
                             }
                             .font(.system(size: 13, weight: .medium))
-                            .padding(.horizontal, 12).frame(height: 40).background(.ultraThinMaterial, in: Capsule())
+                            .padding(.horizontal, 10).frame(height: 44).background(.ultraThinMaterial, in: Capsule())
                         }
                         .buttonStyle(.plain).accessibilityLabel("已配对的 Mac")
-                        Spacer()
-                        if phone.hasDesktop && phone.camera {
+                        Spacer(minLength: 0)
+                        if both {
                             quick("arrow.left.arrow.right", "交换主画面与小窗") { exchange() }
                             quick(showInset ? "rectangle.inset.bottomright.filled" : "rectangle.dashed",
                                   showInset ? LocalizedStringKey("隐藏小窗") : LocalizedStringKey("显示小窗")) {
@@ -245,14 +249,24 @@ private struct PhoneHome: View {
                                 }
                                 .disabled(phone.picturePreparing || phone.pending != nil)
                             }
-                            quick(fillScreen ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right",
-                                  fillScreen ? LocalizedStringKey("避开灵动岛") : LocalizedStringKey("铺满可用屏幕")) { fillScreen.toggle() }
+                            if phone.camera || full != safe {
+                                quick(fillScreen ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right",
+                                      fillScreen ? LocalizedStringKey("完整显示画面") : LocalizedStringKey("铺满可用屏幕")) { fillScreen.toggle() }
+                            }
                         }
                         quick("xmark", "结束连接") { phone.disconnect() }
                     }
-                    Spacer(minLength: 0)
-                    if !phone.error.isEmpty { notice }
-                    if showLens && phone.camera { lens }
+                    HStack(spacing: 12) {
+                        if sidePanel && trailing { lens }
+                        VStack(spacing: 10) {
+                            Color.clear
+                                .allowsHitTesting(false)
+                                .onGeometryChange(for: CGRect.self) { $0.frame(in: .named("stage")) } action: { insetArea = $0 }
+                            if !phone.error.isEmpty { notice }
+                        }
+                        if sidePanel && !trailing { lens }
+                    }
+                    if adjusting && !sidePanel { lens }
                     controls(wide: wide)
                 }
                 .padding(.horizontal, 14).padding(.top, wide ? 10 : 7).padding(.bottom, 10)
@@ -264,29 +278,24 @@ private struct PhoneHome: View {
         .coordinateSpace(name: "stage")
     }
 
-    private func insetSize(camera: Bool, wide: Bool) -> CGSize {
+    // Video and touch target share the free space between the actual controls.
+    private func insetFrame(camera: Bool, wide: Bool, area: CGRect) -> CGRect {
         let buffer = camera ? phone.preview.image : phone.monitor.image
         let aspect = buffer.map { CGFloat(CVPixelBufferGetWidth($0)) / CGFloat(CVPixelBufferGetHeight($0)) }
             ?? (wide ? CGFloat(16) / 9 : CGFloat(9) / 16)
         let length: CGFloat = wide ? 160 : 168
-        return CGSize(width: length * min(1, aspect), height: length / max(1, aspect))
-    }
-
-    private func insetCenter(size: CGSize, content: CGSize) -> CGPoint {
-        let x = 12 + size.width / 2
-        let y = size.height / 2
-        let upper = (showControls ? 60 : 12) + y
-        let lower = content.height - (showControls ? 92 : 12) - y
-        return CGPoint(x: min(content.width - x, max(x, (trailing ? content.width - x : x) + drag.width)),
-                       y: min(max(upper, lower), max(upper, (top ? upper : lower) + drag.height)))
+        let height = min(length / max(1, aspect), area.height, area.width / aspect)
+        let width = height * aspect
+        let x = trailing ? area.maxX - width : area.minX
+        let y = top ? area.minY : area.maxY - height
+        return CGRect(x: min(area.maxX - width, max(area.minX, x + drag.width)),
+                      y: min(area.maxY - height, max(area.minY, y + drag.height)),
+                      width: width, height: height)
     }
 
     // A surface keeps one Metal view while it moves between the two positions.
-    private func layer(camera: Bool, inset: Bool, wide: Bool, content: CGSize, size: CGSize, offset: CGSize) -> some View {
-        let frame = inset ? insetSize(camera: camera, wide: wide) : size
-        let center = inset ? insetCenter(size: frame, content: content) :
-            CGPoint(x: content.width / 2 + offset.width, y: content.height / 2 + offset.height)
-        return VideoPreview(surface: camera ? phone.preview : phone.monitor, fill: camera && !inset && fillScreen)
+    private func layer(camera: Bool, inset: Bool, frame: CGRect) -> some View {
+        VideoPreview(surface: camera ? phone.preview : phone.monitor, fill: camera && !inset && fillScreen)
             .frame(width: frame.width, height: frame.height)
             .clipShape(RoundedRectangle(cornerRadius: inset ? 13 : 0))
             .overlay(RoundedRectangle(cornerRadius: 13).stroke(.white.opacity(inset ? 0.3 : 0)))
@@ -297,7 +306,7 @@ private struct PhoneHome: View {
                 withAnimation(.easeOut(duration: 0.18)) { showControls.toggle() }
                 scheduleHide()
             }
-            .position(center)
+            .position(x: frame.midX, y: frame.midY)
             .zIndex(inset ? 1 : 0)
     }
 
@@ -309,7 +318,7 @@ private struct PhoneHome: View {
     private func quick(_ icon: String, _ title: LocalizedStringKey, action: @escaping () -> Void) -> some View {
         Button { action(); scheduleHide() } label: {
             Image(systemName: icon).font(.system(size: 16, weight: .medium))
-                .frame(width: 42, height: 42).background(.ultraThinMaterial, in: Circle())
+                .frame(width: 44, height: 44).background(.ultraThinMaterial, in: Circle())
         }.buttonStyle(.plain).accessibilityLabel(title)
     }
 
@@ -317,12 +326,18 @@ private struct PhoneHome: View {
         HStack(spacing: 12) {
             Text(phone.error).font(.system(size: 13)).foregroundStyle(Ink.amber)
             Spacer(minLength: 4)
-            Button(phone.connected || phone.waiting ? LocalizedStringKey("知道了") : LocalizedStringKey("重试")) {
+            Button {
                 if !phone.connected && !phone.waiting { phone.listen() }
                 phone.error = ""
                 scheduleHide()
-            }.font(.system(size: 14, weight: .medium))
-        }.padding(14).background(Ink.panel, in: RoundedRectangle(cornerRadius: 15))
+            } label: {
+                Text(phone.connected || phone.waiting ? LocalizedStringKey("知道了") : LocalizedStringKey("重试"))
+                    .font(.system(size: 14, weight: .medium)).fixedSize()
+                    .frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())
+            }
+        }
+        .padding(.horizontal, 14).padding(.vertical, 8)
+        .background(Ink.panel, in: RoundedRectangle(cornerRadius: 15))
     }
 
     private func controls(wide: Bool) -> some View {
@@ -368,10 +383,15 @@ private struct PhoneHome: View {
         let settings = Binding(get: { phone.lens }, set: phone.setLens)
         return VStack(spacing: 10) {
             HStack {
-                Text("镜头").font(.headline)
-                Spacer()
-                Button(phone.lens.locked ? LocalizedStringKey("解除锁定") : LocalizedStringKey("锁定对焦和曝光")) { settings.locked.wrappedValue.toggle() }
-                Button("复位") { phone.resetLens() }.padding(.leading, 9)
+                Text("镜头").font(.headline).lineLimit(1).minimumScaleFactor(0.8)
+                Spacer(minLength: 0)
+                Button { settings.locked.wrappedValue.toggle() } label: {
+                    Text(phone.lens.locked ? LocalizedStringKey("解除锁定") : LocalizedStringKey("锁定对焦和曝光"))
+                        .frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())
+                }
+                Button { phone.resetLens() } label: {
+                    Text("复位").frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())
+                }
             }.font(.system(size: 14))
             HStack {
                 Image(systemName: "plus.magnifyingglass").frame(width: 22)
@@ -387,7 +407,8 @@ private struct PhoneHome: View {
                 .font(.system(size: 14))
                 .tint(Ink.ice)
         }
-        .monospacedDigit().font(.system(size: 13)).padding(16).frame(maxWidth: 360)
+        .monospacedDigit().font(.system(size: 13))
+        .padding(.horizontal, 16).padding(.top, 4).padding(.bottom, 14).frame(maxWidth: 360)
         .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 20))
     }
 

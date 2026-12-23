@@ -4,6 +4,26 @@ import AVFoundation
 
 final class VideoRecoveryTests: XCTestCase {
     @MainActor
+    func testRotationDiscardsFramesFromPreviousDisplay() async throws {
+        let receiver = DesktopReceiver()
+        let landscape = try await receiver.keyframe(width: 640, height: 360)
+        let portrait = try await receiver.keyframe(width: 360, height: 640)
+        let rotated = expectation(description: "Portrait frame")
+        receiver.surface.onError = { XCTFail($0) }
+        receiver.surface.onFrame = { image in
+            XCTAssertEqual(CVPixelBufferGetWidth(image), 360)
+            XCTAssertEqual(CVPixelBufferGetHeight(image), 640)
+            rotated.fulfill()
+        }
+        // Submit all three before any pending presentation can run on the main queue.
+        receiver.surface.show(landscape)
+        receiver.surface.flush()
+        receiver.surface.show(landscape)
+        receiver.surface.show(portrait)
+        await fulfillment(of: [rotated], timeout: 3)
+    }
+
+    @MainActor
     func testReceiverStallRetainsFinalDesktopChange() async throws {
         for (hevc, rate) in [(false, 10_000_000), (true, 18_000_000), (true, 8_000)] {
             try await DesktopReceiver().check(hevc: hevc, bitrate: rate)
@@ -57,9 +77,27 @@ private final class DesktopReceiver {
         XCTAssertEqual(Int(try XCTUnwrap(levels.last)), 224, accuracy: 6)
     }
 
-    private func makeSample(_ level: UInt8) throws -> CMSampleBuffer {
+    func keyframe(width: Int, height: Int) async throws -> Data {
+        let sample = try makeSample(128, width: width, height: height)
+        let image = try XCTUnwrap(sample.imageBuffer)
+        var packet: Data?
+        let encoded = XCTestExpectation(description: "Keyframe")
+        let encoder = VideoEncoder(fps: 60, bitrate: 4_000_000, frames: VideoWindow(), emit: { bytes in
+            DispatchQueue.main.async {
+                packet = bytes
+                encoded.fulfill()
+            }
+        }, failure: { XCTFail($0) })
+        XCTAssertTrue(encoder.encode(image, time: sample.presentationTimeStamp))
+        defer { encoder.invalidate() }
+        let result = await XCTWaiter.fulfillment(of: [encoded], timeout: 3)
+        XCTAssertEqual(result, .completed)
+        return try XCTUnwrap(packet)
+    }
+
+    private func makeSample(_ level: UInt8, width: Int = 640, height: Int = 360) throws -> CMSampleBuffer {
         var image: CVPixelBuffer?
-        let status = CVPixelBufferCreate(nil, 640, 360, kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange,
+        let status = CVPixelBufferCreate(nil, width, height, kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange,
             [kCVPixelBufferIOSurfacePropertiesKey: [:]] as CFDictionary, &image)
         XCTAssertEqual(status, noErr)
         let buffer = try XCTUnwrap(image)

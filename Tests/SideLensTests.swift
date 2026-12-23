@@ -90,13 +90,36 @@ final class SideLensTests: XCTestCase {
         XCTAssertEqual(received.presented, 0)
     }
 
+    func testCompactDisplaysKeepHiDPIInBothOrientations() {
+        var options = DesktopOptions()
+        for (short, long, width, height, zoomedHeight) in [
+            (750, 1334, 576, 1024, 960),  // Both iPhone SE generations
+            (1170, 2532, 584, 1266, 1168),
+            (1125, 2436, 562, 1218, 1170)
+        ] {
+            let portrait = Panel(width: short, height: long)
+            let landscape = Panel(width: long, height: short)
+            options.largeText = false
+            XCTAssertEqual(options.desktop(for: portrait), Panel(width: width, height: height))
+            XCTAssertEqual(options.desktop(for: landscape), Panel(width: height, height: width))
+            let stream = Panel(width: min(width * 2, short), height: min(height * 2, long))
+            XCTAssertEqual(options.videoSize(width: width * 2, height: height * 2, inside: portrait), stream)
+            options.largeText = true
+            XCTAssertEqual(options.desktop(for: portrait), Panel(width: 540, height: zoomedHeight))
+            XCTAssertEqual(options.desktop(for: landscape), Panel(width: zoomedHeight, height: 540))
+            let enlarged = Panel(width: min(zoomedHeight * 2, long), height: min(1080, short))
+            XCTAssertEqual(options.videoSize(width: zoomedHeight * 2, height: 1080, inside: landscape), enlarged)
+        }
+    }
+
     func testNativeLandscapeAndPortraitMatchThe14ProMax() {
         var settings = DesktopOptions()
         XCTAssertEqual(settings.desktop(for: Panel(width: 2796, height: 1290)), Panel(width: 1398, height: 644))
         XCTAssertEqual(settings.desktop(for: Panel(width: 1290, height: 2796)), Panel(width: 644, height: 1398))
         settings.largeText = true
-        XCTAssertEqual(settings.desktop(for: Panel(width: 2796, height: 1290)), Panel(width: 1118, height: 516))
-        let mirrored = DesktopOptions.fit(width: 4096, height: 2304, inside: Panel(width: 2796, height: 1290))
+        XCTAssertEqual(settings.desktop(for: Panel(width: 2796, height: 1290)), Panel(width: 1170, height: 540))
+        settings.mode = .mirror
+        let mirrored = settings.videoSize(width: 4096, height: 2304, inside: Panel(width: 2796, height: 1290))
         XCTAssertEqual(mirrored, Panel(width: 2292, height: 1290))
     }
 

@@ -38,14 +38,10 @@ final class VideoSurface {
 
     func show(_ data: Data) {
         do {
-            try decoder.decode(data) { [weak self, weak decoder] result in
-                DispatchQueue.main.async {
-                    guard let self, self.decoder === decoder else { return }
-                    switch result {
-                    case .success(let pixel):
-                        self.present(pixel)
-                    case .failure(let error): self.onError(error.localizedDescription)
-                    }
+            try decoder.decode(data) { [weak self] result in
+                switch result {
+                case .success(let pixel): self?.present(pixel)
+                case .failure(let error): self?.onError(error.localizedDescription)
                 }
             }
         } catch { onError(error.localizedDescription) }

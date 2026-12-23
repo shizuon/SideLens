@@ -53,15 +53,25 @@ struct DesktopOptions: Equatable {
     }
 
     func videoSize(width: Int, height: Int, inside panel: Panel) -> Panel {
-        let native = Self.fit(width: width, height: height, inside: panel)
+        // A larger virtual desktop already follows the phone's aspect ratio.
+        // Use all panel pixels before reducing the stream for lower quality settings.
+        let native = mode == .extend && width >= panel.width && height >= panel.height
+            ? panel : Self.fit(width: width, height: height, inside: panel)
         return Panel(width: Int(Double(native.width) * quality.scale) & ~1,
                      height: Int(Double(native.height) * quality.scale) & ~1)
     }
 
     func desktop(for panel: Panel) -> Panel {
-        let factor = largeText ? 0.8 : 1.0
-        let scale = max(factor, min(1.0, 1024 / Double(min(panel.width, panel.height))))
-        func axis(_ pixels: Int) -> Int { max(2, Int(Double(pixels) * scale / 4) * 2) }
+        let short = Double(min(panel.width, panel.height))
+        let long = Double(max(panel.width, panel.height))
+        // WindowServer can list a tiny 2x mode but activate its 1x counterpart.
+        // Keep at least 540 points on the short edge and 1024 on the normal desktop's long edge.
+        let requested = largeText ? 0.8 : max(1, 2048 / long)
+        let scale = min(8192 / long, max(requested, 1080 / short))
+        func axis(_ pixels: Int) -> Int {
+            let pairs = Double(pixels) * scale / 4
+            return Int(pairs.rounded(scale == 1 ? .down : .toNearestOrAwayFromZero)) * 2
+        }
         return Panel(width: axis(panel.width), height: axis(panel.height))
     }
 

@@ -218,20 +218,27 @@ final class VideoEncoder {
     }
 }
 
+@MainActor
 final class VideoDecoder {
     private let reader = VideoReader()
     private var session: VTDecompressionSession?
     private var activeFormat: CMFormatDescription?
 
-    deinit {
-        if let session { VTDecompressionSessionInvalidate(session) }
+    deinit { Self.retire(session) }
+
+    private nonisolated static func retire(_ session: VTDecompressionSession?) {
+        guard let session else { return }
+        // VideoToolbox can wait for outstanding frames when a display rotates.
+        Task.detached(priority: .utility) { VTDecompressionSessionInvalidate(session) }
     }
 
-    func decode(_ data: Data, completion: @escaping (Result<CVPixelBuffer, Error>) -> Void) throws {
+    func decode(_ data: Data, completion: @escaping @MainActor (Result<CVPixelBuffer, Error>) -> Void) throws {
         let sample = try reader.sample(data)
         let format = sample.formatDescription!
-        if session == nil || activeFormat !== format {
-            if let session { VTDecompressionSessionInvalidate(session) }
+        if activeFormat !== format {
+            Self.retire(session)
+            session = nil
+            activeFormat = nil
             let attributes: [CFString: Any] = [
                 kCVPixelBufferPixelFormatTypeKey: kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange,
                 kCVPixelBufferIOSurfacePropertiesKey: [:],
@@ -246,9 +253,12 @@ final class VideoDecoder {
         }
         let result = VTDecompressionSessionDecodeFrame(session!, sampleBuffer: sample,
             flags: [._EnableAsynchronousDecompression, ._1xRealTimePlayback], infoFlagsOut: nil) {
-                code, _, pixel, _, _ in
-                if let pixel, code == noErr { completion(.success(pixel)) }
-                else { completion(.failure(Feedback(String(localized: "视频解码失败 (\(code))")))) }
+                [weak self] code, _, pixel, _, _ in
+                DispatchQueue.main.async { [weak self] in
+                    guard self?.activeFormat === format else { return }
+                    if let pixel, code == noErr { completion(.success(pixel)) }
+                    else { completion(.failure(Feedback(String(localized: "视频解码失败 (\(code))")))) }
+                }
             }
         if result != noErr { throw Feedback(String(localized: "解码器无法接收画面 (\(result))")) }
     }

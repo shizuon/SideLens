@@ -1,6 +1,6 @@
 # <img src="Art/Mac.xcassets/AppIcon.appiconset/128-1.png" width="44" align="middle" alt=""> 映伴 SideLens
 
-[安装映伴](docs/guide.md#安装映伴)　[使用指南](docs/guide.md#日常使用)　[English](docs/guide.md#quick-start)
+[安装映伴](docs/guide.md#安装映伴)　[使用指南](docs/guide.md#日常使用)　[计划表](docs/roadmap.md)　[English](docs/guide.md#quick-start)
 
 **写稿时，让 iPhone 当 Mac 的副屏。** 把提纲拖过去，省得来回切窗口。
 

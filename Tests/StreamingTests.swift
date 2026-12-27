@@ -167,4 +167,126 @@ final class StreamingTests: XCTestCase {
             XCTAssertThrowsError(try reader.sample(data))
         }
     }
+
+    func testPixelPlacementPreservesExactOneToOneAlignment() {
+        let proMax = PixelPlacement.fit(source: CGSize(width: 2796, height: 1288),
+                                        in: CGSize(width: 2796, height: 1290), fill: false)
+        XCTAssertTrue(proMax.exact)
+        XCTAssertEqual(proMax.transform, CGAffineTransform(translationX: 0, y: 1))
+
+        let mini = PixelPlacement.fit(source: CGSize(width: 2436, height: 1124),
+                                      in: CGSize(width: 2436, height: 1125), fill: false)
+        XCTAssertTrue(mini.exact)
+        XCTAssertEqual(mini.transform, .identity)
+
+        let se = PixelPlacement.fit(source: CGSize(width: 1334, height: 750),
+                                    in: CGSize(width: 1334, height: 750), fill: false)
+        XCTAssertTrue(se.exact)
+        XCTAssertEqual(se.transform, .identity)
+
+        let scaled = PixelPlacement.fit(source: CGSize(width: 2340, height: 1080),
+                                        in: CGSize(width: 2796, height: 1290), fill: false)
+        XCTAssertFalse(scaled.exact)
+        XCTAssertEqual(scaled.transform.a, scaled.transform.d, accuracy: 1e-6)
+        XCTAssertEqual(scaled.transform.tx.rounded(), scaled.transform.tx)
+        XCTAssertEqual(scaled.transform.ty.rounded(), scaled.transform.ty)
+
+        let filled = PixelPlacement.fit(source: CGSize(width: 1920, height: 1080),
+                                        in: CGSize(width: 2796, height: 1290), fill: true)
+        XCTAssertFalse(filled.exact)
+        XCTAssertEqual(filled.transform.a, 2796.0 / 1920.0, accuracy: 1e-6)
+        XCTAssertEqual(filled.transform.d, 2796.0 / 1920.0, accuracy: 1e-6)
+    }
+
+    func testTransportSpecificBitratesAndOptions() throws {
+        XCTAssertEqual(StreamQuality.best.bitrate(for: .usb), 50_000_000)
+        XCTAssertEqual(StreamQuality.best.bitrate(for: .wifi), 30_000_000)
+        for quality in StreamQuality.allCases {
+            XCTAssertGreaterThan(quality.bitrate(for: .usb), quality.bitrate(for: .wifi))
+        }
+        XCTAssertGreaterThan(StreamQuality.best.bitrate(for: .usb), StreamQuality.balanced.bitrate(for: .usb))
+        XCTAssertGreaterThan(StreamQuality.balanced.bitrate(for: .usb), StreamQuality.fast.bitrate(for: .usb))
+
+        var opts = DesktopOptions()
+        XCTAssertTrue(opts.blockNonHiDPI)
+        XCTAssertEqual(opts.strategy, .balanced)
+        XCTAssertTrue(opts.strategy.lowLatency)
+        XCTAssertFalse(opts.strategy.prioritizeSpeed)
+        XCTAssertEqual(opts.effectiveBitrate(for: .usb), 50_000_000)
+        XCTAssertEqual(opts.effectiveBitrate(for: .wifi), 30_000_000)
+
+        opts.customBitrateMbps = 72
+        XCTAssertEqual(opts.effectiveBitrate(for: .usb), 72_000_000)
+        XCTAssertEqual(opts.effectiveBitrate(for: .wifi), 72_000_000)
+        opts.customBitrateMbps = 2
+        XCTAssertEqual(opts.effectiveBitrate(for: .usb), 6_000_000)
+        opts.customBitrateMbps = 200
+        XCTAssertEqual(opts.effectiveBitrate(for: .usb), 100_000_000)
+
+        var qualityOnly = opts
+        qualityOnly.customBitrateMbps = 64
+        qualityOnly.strategy = .quality
+        XCTAssertFalse(qualityOnly.strategy.lowLatency)
+        XCTAssertFalse(qualityOnly.requiresDisplayReconfigure(from: opts))
+        var large = opts
+        large.largeText = true
+        XCTAssertTrue(large.requiresDisplayReconfigure(from: opts))
+
+        let suite = try XCTUnwrap(UserDefaults(suiteName: "SideLensTests.DesktopOptions.\(UUID().uuidString)"))
+        opts.fps = 60
+        opts.quality = .balanced
+        opts.customBitrateMbps = 44
+        opts.strategy = .quality
+        opts.largeText = true
+        opts.blockNonHiDPI = false
+        opts.chroma444 = true
+        opts.save(to: suite)
+        let loaded = DesktopOptions.load(from: suite)
+        XCTAssertEqual(loaded, opts)
+        XCTAssertFalse(loaded.constrained(to: DisplayCapabilities(refresh: 60, hevc: true, hevc444: false)).chroma444)
+        XCTAssertTrue(loaded.constrained(to: DisplayCapabilities(refresh: 60, hevc: true, hevc444: true)).chroma444)
+    }
+
+    func testDisplayArrangementPreservesEdgeAndAlignmentAcrossResizes() throws {
+        let main = DisplayArrangement.ScreenInfo(id: 1, bounds: CGRect(x: 0, y: 0, width: 2048, height: 1152),
+                                                 vendor: 0x4c23, model: 0x2453, serial: 1)
+        let lower = DisplayArrangement.ScreenInfo(id: 2, bounds: CGRect(x: 452, y: 1152, width: 1280, height: 720),
+                                                  vendor: 0x1253, model: 0x2555, serial: 2)
+        let phoneRight = DisplayArrangement.ScreenInfo(id: 5, bounds: CGRect(x: 2048, y: 169, width: 1398, height: 644),
+                                                       vendor: 0x534c, model: 0x0101, serial: 0x534c0001)
+        let right = try XCTUnwrap(DisplayArrangement.capture(virtual: 5, screens: [main, lower, phoneRight]))
+        XCTAssertEqual(right.edge, .right)
+        XCTAssertEqual(right.anchorVendor, main.vendor)
+        // Toggle largeText: 1398x644 -> 1170x540 stays flush right with same center Y, and back -> exact (2048, 169)
+        let enlarged = try XCTUnwrap(right.resolveOrigin(for: CGSize(width: 1170, height: 540),
+                                                         excluding: 5, screens: [main, lower, phoneRight], mainID: 1))
+        XCTAssertEqual(enlarged, CGPoint(x: 2048, y: 221))
+        let restored = try XCTUnwrap(right.resolveOrigin(for: CGSize(width: 1398, height: 644),
+                                                         excluding: 5, screens: [main, lower, phoneRight], mainID: 1))
+        XCTAssertEqual(restored, CGPoint(x: 2048, y: 169))
+
+        // Left and top edges stay flush with zero gap when width/height shrinks
+        let phoneLeft = DisplayArrangement.ScreenInfo(id: 5, bounds: CGRect(x: -1398, y: 200, width: 1398, height: 644),
+                                                      vendor: 0x534c, model: 0x0101, serial: 1)
+        let left = try XCTUnwrap(DisplayArrangement.capture(virtual: 5, screens: [main, phoneLeft]))
+        XCTAssertEqual(left.edge, .left)
+        let leftShrunk = try XCTUnwrap(left.resolveOrigin(for: CGSize(width: 1170, height: 540),
+                                                          excluding: 5, screens: [main, phoneLeft], mainID: 1))
+        XCTAssertEqual(leftShrunk.x, -1170)
+
+        let phoneTop = DisplayArrangement.ScreenInfo(id: 5, bounds: CGRect(x: 342, y: -644, width: 1398, height: 644),
+                                                     vendor: 0x534c, model: 0x0101, serial: 1)
+        let top = try XCTUnwrap(DisplayArrangement.capture(virtual: 5, screens: [main, phoneTop]))
+        XCTAssertEqual(top.edge, .top)
+        let topShrunk = try XCTUnwrap(top.resolveOrigin(for: CGSize(width: 1170, height: 540),
+                                                        excluding: 5, screens: [main, phoneTop], mainID: 1))
+        XCTAssertEqual(topShrunk.y, -540)
+
+        // Fallback to main display if original anchor is unplugged
+        let laptop = DisplayArrangement.ScreenInfo(id: 9, bounds: CGRect(x: 0, y: 0, width: 1512, height: 982),
+                                                   vendor: 0x0610, model: 0x9999, serial: 0)
+        let fallback = try XCTUnwrap(right.resolveOrigin(for: CGSize(width: 1398, height: 644),
+                                                         excluding: 5, screens: [laptop], mainID: 9))
+        XCTAssertEqual(fallback.x, 1512)
+    }
 }

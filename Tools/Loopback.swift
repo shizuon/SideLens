@@ -124,9 +124,9 @@ final class DuplexTest {
             DispatchQueue.main.async { self?.error = Feedback(reason) }
         }
         capture.onFailure = failed
-        capture.onStart = { [weak self] size, id in
+        capture.onStart = { [weak self] size, id, hiDPI in
             self?.desktop = id
-            print("Extended", size.width, size.height, "points", CGDisplayBounds(id).width, CGDisplayBounds(id).height)
+            print("Extended", size.width, size.height, "points", CGDisplayBounds(id).width, CGDisplayBounds(id).height, "hiDPI", hiDPI)
         }
         phoneView.onError = failed
         macView.onError = failed

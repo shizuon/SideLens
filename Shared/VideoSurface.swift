@@ -54,6 +54,34 @@ final class VideoSurface {
     }
 }
 
+enum PixelPlacement {
+    struct Layout: Equatable {
+        let transform: CGAffineTransform
+        let exact: Bool
+    }
+
+    static func fit(source: CGSize, in bounds: CGSize, fill: Bool) -> Layout {
+        guard source.width > 0, source.height > 0, bounds.width > 0, bounds.height > 0 else {
+            return Layout(transform: .identity, exact: false)
+        }
+        // Keep 1:1 pixel alignment when the source matches or is slightly smaller
+        // due to HiDPI even-point rounding (e.g. 2796x1288 inside 2796x1290).
+        if !fill,
+           source.width <= bounds.width, source.height <= bounds.height,
+           bounds.width - source.width <= 3, bounds.height - source.height <= 3 {
+            let dx = ((bounds.width - source.width) / 2).rounded(.down)
+            let dy = ((bounds.height - source.height) / 2).rounded(.down)
+            return Layout(transform: CGAffineTransform(translationX: dx, y: dy), exact: true)
+        }
+        let sx = bounds.width / source.width
+        let sy = bounds.height / source.height
+        let ratio = fill ? max(sx, sy) : min(sx, sy)
+        let dx = ((bounds.width - source.width * ratio) / 2).rounded(.toNearestOrAwayFromZero)
+        let dy = ((bounds.height - source.height * ratio) / 2).rounded(.toNearestOrAwayFromZero)
+        return Layout(transform: CGAffineTransform(translationX: dx, y: dy).scaledBy(x: ratio, y: ratio), exact: false)
+    }
+}
+
 private final class PixelRenderer {
     private let context: CIContext
     private let commands: MTLCommandQueue
@@ -62,7 +90,10 @@ private final class PixelRenderer {
 
     init() {
         commands = gpu.makeCommandQueue()!
-        context = CIContext(mtlCommandQueue: commands, options: [.cacheIntermediates: false])
+        context = CIContext(mtlCommandQueue: commands, options: [
+            .cacheIntermediates: false,
+            .highQualityDownsample: true
+        ])
     }
 
     func draw(_ image: CVPixelBuffer?, to drawable: CAMetalDrawable, fill: Bool, onPresented: (() -> Void)? = nil) {
@@ -71,18 +102,9 @@ private final class PixelRenderer {
         var canvas = CIImage(color: .black).cropped(to: bounds)
         if let image {
             let source = CIImage(cvPixelBuffer: image)
-            let sx = bounds.width / source.extent.width
-            let sy = bounds.height / source.extent.height
-            // Absorb HiDPI alignment. Only the local camera can crop to fill.
-            let aligned = abs(bounds.width - source.extent.width) <= 3 &&
-                          abs(bounds.height - source.extent.height) <= 3
-            let ratio = fill ? max(sx, sy) : min(sx, sy)
-            let x = aligned ? sx : ratio
-            let y = aligned ? sy : ratio
-            let dx = (bounds.width - source.extent.width * x) / 2
-            let dy = (bounds.height - source.extent.height * y) / 2
-            let transform = CGAffineTransform(translationX: dx, y: dy).scaledBy(x: x, y: y)
-            canvas = source.transformed(by: transform).composited(over: canvas)
+            let placement = PixelPlacement.fit(source: source.extent.size, in: bounds.size, fill: fill)
+            let rendered = (placement.exact ? source.samplingNearest() : source).transformed(by: placement.transform)
+            canvas = rendered.composited(over: canvas)
             #if !targetEnvironment(simulator)
             if let onPresented {
                 drawable.addPresentedHandler { result in
@@ -176,22 +198,37 @@ final class PixelView: UIView {
         metal.maximumDrawableCount = 3
         metal.presentsWithTransaction = false
         metal.isOpaque = true
+        updateScale()
+        registerForTraitChanges([UITraitDisplayScale.self]) { (self: Self, _) in
+            self.updateScale()
+            self.setNeedsLayout()
+        }
     }
 
     required init?(coder: NSCoder) { fatalError("PixelView requires a Metal device") }
 
+    // A UIView backed by CAMetalLayer without draw(_:) defaults to 1x scale on iOS.
+    private func updateScale() {
+        let scale = window?.windowScene?.screen.scale ?? traitCollection.displayScale
+        guard scale > 0 else { return }
+        if contentScaleFactor != scale { contentScaleFactor = scale }
+        if metal.contentsScale != scale { metal.contentsScale = scale }
+    }
+
     override func didMoveToWindow() {
         super.didMoveToWindow()
+        updateScale()
         panel.panelRate = window?.windowScene?.screen.maximumFramesPerSecond ?? 0
         setNeedsLayout()
     }
 
     override func layoutSubviews() {
         super.layoutSubviews()
+        updateScale()
         let size = CGSize(width: (bounds.width * contentScaleFactor).rounded(),
                           height: (bounds.height * contentScaleFactor).rounded())
         guard size.width > 0, size.height > 0 else { return }
-        metal.drawableSize = size
+        if metal.drawableSize != size { metal.drawableSize = size }
         render()
     }
 

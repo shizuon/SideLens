@@ -23,6 +23,7 @@
 "交换主画面与小窗" = "Swap main view and inset";
 "人声推荐  +26 dB" = "Voice  +26 dB";
 "仅预览" = "Preview only";
+"低延迟" = "Low Latency";
 "使用 OBS Virtual Camera 时请关闭 OBS 自己的虚拟摄像头输出。两边同时使用时，映伴请选 SideLens Camera。" = "Stop the virtual camera output in OBS before selecting OBS Virtual Camera. To run both apps together, select SideLens Camera in SideLens.";
 "使用已保存的配对" = "Use Saved Pairing";
 "使用说明与设备检查" = "Help and device setup";
@@ -45,6 +46,7 @@
 "副屏" = "Display";
 "副屏可在系统设置里排列。轻点主画面显示控制栏。轻点小窗交换画面，拖动小窗可移到四角。隐藏小窗后两路仍会传输。" = "Arrange displays in System Settings. Tap the main view for controls. Tap the inset to swap views or drag it to a corner. Hiding the inset keeps both streams running.";
 "副屏已关闭" = "Display is off";
+"副屏当前为 1× 低分辨率，请在「显示器」设置选择默认分辨率" = "The secondary display is using a 1× low-resolution mode. Select the default resolution in Display settings.";
 "副屏设置" = "Display Settings";
 "发送中断，%@" = "Transfer interrupted. %@";
 "取消连接" = "Cancel";
@@ -66,12 +68,13 @@
 "媒体数据长度异常" = "Invalid media packet length.";
 "安装专用麦克风驱动，待下次重启 Mac 后刷新设备，或选择其他虚拟音频设备。" = "Install the SideLens Mic driver, restart your Mac, then refresh devices. You can also choose another virtual audio device.";
 "安装无线助手" = "Install Wireless Helper";
-"完整显示画面" = "Fit to Screen";
 "完成" = "Done";
+"完整显示画面" = "Fit to Screen";
 "对方已断开" = "The other device disconnected.";
 "对焦曝光" = "AE/AF";
 "将移除对“%@”的授权并断开它的连接，下次使用 Wi-Fi 需要重新配对。" = "This will disconnect “%@” and revoke its access. Pair again to use Wi-Fi.";
 "已暂停 AWDL，隔空投送和接力可能暂时不可用。" = "AWDL is paused. AirDrop and Handoff may be temporarily unavailable.";
+"已自动恢复 HiDPI，避免 1× 低分辨率发糊" = "Restored HiDPI automatically to avoid blurry 1× scaling.";
 "已连接" = "Connected";
 "已配对" = "Paired";
 "已配对的 Mac" = "Paired Macs";
@@ -88,6 +91,7 @@
 "忘记这台 Mac？" = "Forget This Mac?";
 "忘记配对" = "Forget Pairing";
 "恢复到 0 dB" = "Reset to 0 dB";
+"恢复自动码率" = "Reset to automatic bitrate";
 "所选虚拟麦克风未连接，请刷新设备" = "The selected virtual mic disconnected. Refresh devices.";
 "手机实收 %.1f   显示 %.1f fps" = "Received %.1f   Displayed %.1f fps";
 "手机实收 %.1f   画中画提交 %.1f fps" = "Received %.1f   Sent to PiP %.1f fps";
@@ -173,6 +177,7 @@
 "画中画需要桌面或相机画面" = "Picture in Picture requires the display or camera.";
 "画中画音频会话启动失败，%@" = "Could not start Picture in Picture audio. %@";
 "画质" = "Quality";
+"画质优先" = "Quality";
 "画面确认超时，请重新连接" = "Video acknowledgment timed out. Reconnect.";
 "目标帧率" = "Frame Rate";
 "相机" = "Camera";
@@ -181,6 +186,9 @@
 "相机已中断，恢复后可在映伴中重新开启" = "Camera interrupted. Turn it back on in SideLens when available.";
 "相机输出不可用" = "Camera output is unavailable.";
 "知道了" = "OK";
+"码率" = "Bitrate";
+"码率预设" = "Bitrate presets";
+"禁止非 HiDPI 模式" = "Block non-HiDPI modes";
 "移除助手" = "Remove Helper";
 "移除无线助手失败：%@" = "Could not remove the wireless helper: %@.";
 "等待 Mac" = "Waiting";
@@ -189,9 +197,13 @@
 "管理映伴相机…" = "Manage SideLens Camera…";
 "结束连接" = "Disconnect";
 "编码格式异常" = "Unexpected encoding format.";
+"编码策略" = "Encoding";
 "缩放" = "Zoom";
 "缩放、曝光、镜像与对焦锁定" = "Adjust zoom, exposure, mirror, and focus lock";
 "翻转" = "Flip";
+"自动 %lldM" = "Auto %lldM";
+"自动 (%lld Mbps)" = "Auto (%lld Mbps)";
+"色度 4:4:4（高文字锐度）" = "Chroma 4:4:4 (Sharpest Text)";
 "虚拟麦克风格式不可用" = "The virtual mic format is unavailable.";
 "视频帧格式无效" = "Invalid video frame format.";
 "视频帧缺少格式或数据" = "Missing video frame data or format.";

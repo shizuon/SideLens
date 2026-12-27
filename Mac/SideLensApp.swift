@@ -526,7 +526,12 @@ private struct MacHome: View {
     }
 
     private var displaySettings: some View {
-        VStack(alignment: .leading, spacing: 16) {
+        let effectiveMbps = session.settings.effectiveBitrate(for: session.transport) / 1_000_000
+        let bitrateBinding = Binding<Double>(
+            get: { Double(effectiveMbps) },
+            set: { session.settings.customBitrateMbps = Int($0.rounded()) }
+        )
+        return VStack(alignment: .leading, spacing: 14) {
             Text("副屏设置").font(.headline)
             if session.settings.mode == .mirror {
                 Picker("镜像来源", selection: $session.settings.source) {
@@ -534,18 +539,61 @@ private struct MacHome: View {
                 }
             } else {
                 Toggle("放大桌面文字", isOn: $session.settings.largeText)
+                Toggle("禁止非 HiDPI 模式", isOn: $session.settings.blockNonHiDPI)
                 Button("排列显示器…") { session.openDisplays() }
             }
+            Divider()
             Picker("目标帧率", selection: $session.settings.fps) {
                 ForEach([30, 60, 120], id: \.self) { Text("\($0)").tag($0) }
             }.pickerStyle(.segmented)
             Picker("画质", selection: $session.settings.quality) {
                 ForEach(StreamQuality.allCases, id: \.self) { Text($0.label).tag($0) }
             }.pickerStyle(.segmented)
+            VStack(alignment: .leading, spacing: 6) {
+                HStack(spacing: 8) {
+                    Text("码率")
+                    Slider(value: bitrateBinding,
+                           in: Double(DesktopOptions.bitrateRange.lowerBound)...Double(DesktopOptions.bitrateRange.upperBound),
+                           step: 2)
+                        .accessibilityLabel("码率")
+                        .accessibilityValue(Text(verbatim: "\(effectiveMbps) Mbps"))
+                    Menu {
+                        Button(String(localized: "自动 (\(session.settings.quality.bitrate(for: session.transport) / 1_000_000) Mbps)")) {
+                            session.settings.customBitrateMbps = nil
+                        }
+                        Divider()
+                        ForEach(DesktopOptions.bitratePresets, id: \.self) { mbps in
+                            Button { session.settings.customBitrateMbps = mbps } label: {
+                                Text(verbatim: "\(mbps) Mbps")
+                            }
+                        }
+                    } label: {
+                        if session.settings.customBitrateMbps == nil {
+                            Text("自动 \(effectiveMbps)M").monospacedDigit()
+                        } else {
+                            Text(verbatim: "\(effectiveMbps) Mbps").monospacedDigit()
+                        }
+                    }
+                    .menuStyle(.borderlessButton).frame(width: 78, alignment: .trailing)
+                    .accessibilityLabel("码率预设")
+                    if session.settings.customBitrateMbps != nil {
+                        Button { session.settings.customBitrateMbps = nil } label: {
+                            Image(systemName: "arrow.counterclockwise")
+                        }
+                        .buttonStyle(.plain).help("恢复自动码率").accessibilityLabel("恢复自动码率")
+                    }
+                }
+                Picker("编码策略", selection: $session.settings.strategy) {
+                    ForEach(EncodingStrategy.allCases) { Text($0.label).tag($0) }
+                }.pickerStyle(.segmented)
+                if session.capabilities.hevc444 == true {
+                    Toggle("色度 4:4:4（高文字锐度）", isOn: $session.settings.chroma444)
+                }
+            }
             if session.screenOn {
                 let options = session.settings.constrained(to: session.capabilities)
                 VStack(alignment: .leading, spacing: 5) {
-                    Text(verbatim: "\(session.codec)   \(options.fps) fps   \(options.quality.bitrate / 1_000_000) Mbps")
+                    Text(verbatim: "\(session.codec)   \(options.fps) fps   \(options.effectiveBitrate(for: session.transport) / 1_000_000) Mbps")
                     PlaybackActivity(meter: session.playback)
                     Text("每 5 秒更新。桌面静止时按需发送，收帧间隔会变长。")
                         .foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
@@ -556,7 +604,7 @@ private struct MacHome: View {
                 WirelessSettings(mode: session.wireless)
             }
         }
-        .padding(20).frame(width: 362)
+        .padding(20).frame(width: 382)
     }
 
     private var feedback: some View {

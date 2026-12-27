@@ -85,10 +85,28 @@ final class MacSession: ObservableObject {
         if sentRoute == .usb { link?.send(.microphoneGain(gain, limiter: limiterEnabled)) }
     }
 
-    @Published var settings = DesktopOptions() {
+    @Published var settings = DesktopOptions.load() {
         didSet {
-            guard settings != oldValue, screenOn else { return }
-            startScreen()
+            guard settings != oldValue else { return }
+            settings.save()
+            guard screenOn else { return }
+            let needsReconfigure = settings.requiresDisplayReconfigure(from: oldValue)
+            let bitrateOnly = !needsReconfigure &&
+                settings.quality == oldValue.quality &&
+                settings.strategy == oldValue.strategy &&
+                settings.source == oldValue.source &&
+                settings.chroma444 == oldValue.chroma444 &&
+                settings.customBitrateMbps != oldValue.customBitrateMbps
+            applySettingsTask?.cancel()
+            if bitrateOnly {
+                applySettingsTask = Task { [weak self] in
+                    try? await Task.sleep(for: .milliseconds(220))
+                    guard let self, !Task.isCancelled, self.screenOn else { return }
+                    self.startScreen(reconfigure: false)
+                }
+            } else {
+                startScreen(reconfigure: needsReconfigure)
+            }
         }
     }
     let preview = VideoSurface()
@@ -105,8 +123,12 @@ final class MacSession: ObservableObject {
     private var dial: Task<Void, Never>?
     private var link: Link?
     private var pendingRequest: Task<Void, Never>?
+    private var applySettingsTask: Task<Void, Never>?
     private var lastMeter: TimeInterval = 0
+    private var screenObserver: NSObjectProtocol?
     private static let confirmationTimeout = String(localized: "iPhone 暂未响应，请在手机上确认")
+    private static let lowResNotice = String(localized: "副屏当前为 1× 低分辨率，请在「显示器」设置选择默认分辨率")
+    private static let restoredHiDPINotice = String(localized: "已自动恢复 HiDPI，避免 1× 低分辨率发糊")
 
     var chosen: Device? { devices.first { $0.id == selected } }
     var remembered: Pairing? {
@@ -129,10 +151,19 @@ final class MacSession: ObservableObject {
         let previous = (defaults.object(forKey: "microphoneGain") as? NSNumber)?.floatValue
         gainDB = (defaults.object(forKey: "microphoneGainDB") as? NSNumber)?.floatValue ?? Sound.previousGain(previous)
         muted = (defaults.object(forKey: "microphoneMuted") as? Bool) ?? (previous == 0)
-        display.onStart = { [weak self] size, _ in
+        display.onStart = { [weak self] size, _, hiDPI in
             guard let self else { return }
             desktopInfo = "\(size.width) × \(size.height)"
+            if settings.mode == .extend && !hiDPI {
+                if message.isEmpty { message = Self.lowResNotice }
+            } else if message == Self.lowResNotice {
+                message = ""
+            }
             if transport == .wifi { wireless.setStreaming(true, for: self) }
+        }
+        display.onRestoredHiDPI = { [weak self] in
+            guard let self else { return }
+            message = Self.restoredHiDPINotice
         }
         display.onCodec = { [weak self] in self?.codec = $0 }
         display.onFailure = { [weak self] text in
@@ -151,8 +182,20 @@ final class MacSession: ObservableObject {
         }
         preview.onError = { [weak self] in self?.message = $0 }
         monitor = DeviceMonitor { [weak self] in self?.refreshOutputs() }
+        screenObserver = NotificationCenter.default.addObserver(
+            forName: NSApplication.didChangeScreenParametersNotification, object: nil, queue: .main
+        ) { [weak self] _ in
+            Task { @MainActor [weak self] in
+                guard let self, self.screenOn else { return }
+                self.display.reconcileDisplayMode()
+            }
+        }
         refreshDevices()
         refreshDiscovery()
+    }
+
+    deinit {
+        if let screenObserver { NotificationCenter.default.removeObserver(screenObserver) }
     }
 
     func refreshDevices() {
@@ -491,9 +534,10 @@ final class MacSession: ObservableObject {
                 UserDefaults.standard.set(settings.mirrored, forKey: "cameraMirrored")
             }
         case .capabilities(let next) where connected && next.valid:
-            let changed = settings.constrained(to: capabilities) != settings.constrained(to: next) || capabilities.hevc != next.hevc
+            let changed = settings.constrained(to: capabilities) != settings.constrained(to: next) ||
+                capabilities.hevc != next.hevc || capabilities.hevc444 != next.hevc444
             capabilities = next
-            if screenOn && changed { startScreen() }
+            if screenOn && changed { startScreen(reconfigure: false) }
         case .playback(let report) where connected:
             guard screenOn else { return }
             playback.latest = report
@@ -589,8 +633,10 @@ final class MacSession: ObservableObject {
         setLens(next)
     }
 
-    func startScreen() {
+    func startScreen(reconfigure: Bool = true) {
         guard let panel, let link, connected else { return }
+        applySettingsTask?.cancel()
+        applySettingsTask = nil
         message = ""
         permission = CGPreflightScreenCaptureAccess() || CGRequestScreenCaptureAccess()
         guard permission else {
@@ -602,16 +648,20 @@ final class MacSession: ObservableObject {
         desktopInfo = String(localized: "正在准备")
         playback.latest = nil
         codec = ""
-        display.start(settings.constrained(to: capabilities), panel: panel, hevc: capabilities.hevc, link: link)
+        display.start(settings.constrained(to: capabilities), panel: panel, hevc: capabilities.hevc,
+                      transport: transport, reconfigure: reconfigure, link: link)
     }
 
     func stopScreen() {
+        applySettingsTask?.cancel()
+        applySettingsTask = nil
         display.stop()
         wireless.setStreaming(false, for: self)
         playback.latest = nil
         codec = ""
         screenOn = false
         desktopInfo = ""
+        if message == Self.lowResNotice || message == Self.restoredHiDPINotice { message = "" }
         link?.send(.display(enabled: false, title: ""))
     }
 

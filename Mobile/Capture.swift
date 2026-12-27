@@ -283,8 +283,8 @@ final class PhoneCapture: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate
             }
         }
         compressor?.invalidate()
-        compressor = VideoEncoder(fps: rate, bitrate: rate == 60 ? 12_000_000 : 7_000_000, frames: link.frames,
-            emit: { [weak link] in link?.sendVideo($0) },
+        compressor = VideoEncoder(fps: rate, bitrate: rate == 60 ? 12_000_000 : 7_000_000, prioritizeSpeed: true,
+            frames: link.frames, emit: { [weak link] in link?.sendVideo($0) },
             failure: { [weak self] error in self?.fail(.camera, message: error) })
     }
 

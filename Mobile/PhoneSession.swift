@@ -47,7 +47,8 @@ final class PhoneSession: ObservableObject {
         let maximum = screen?.maximumFramesPerSecond ?? 60
         let rate = ProcessInfo.processInfo.isLowPowerModeEnabled ? 60 : min(120, maximum)
         return DisplayCapabilities(refresh: rate, hevc: VTIsHardwareDecodeSupported(kCMVideoCodecType_HEVC),
-                                   supportsUSBMicrophone: transport == .usb)
+                                   supportsUSBMicrophone: transport == .usb,
+                                   hevc444: VideoDecoder.supportsHardwareHEVC444)
     }
 
     func powerChanged() {

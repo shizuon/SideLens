@@ -68,6 +68,7 @@ struct DisplayCapabilities: Codable, Equatable {
     let refresh: Int
     let hevc: Bool
     var supportsUSBMicrophone: Bool? = nil
+    var hevc444: Bool? = nil
     var valid: Bool { (1...120).contains(refresh) }
 }
 

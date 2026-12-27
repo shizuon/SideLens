@@ -25,7 +25,7 @@ final class VideoRecoveryTests: XCTestCase {
 
     @MainActor
     func testReceiverStallRetainsFinalDesktopChange() async throws {
-        for (hevc, rate) in [(false, 10_000_000), (true, 18_000_000), (true, 8_000)] {
+        for (hevc, rate) in [(false, 10_000_000), (true, 50_000_000), (true, 8_000)] {
             try await DesktopReceiver().check(hevc: hevc, bitrate: rate)
         }
     }
@@ -52,14 +52,14 @@ private final class DesktopReceiver {
         let encoder = VideoEncoder(fps: 120, bitrate: bitrate, preferHEVC: hevc, frames: flow, emit: { data in
             DispatchQueue.main.async { self.surface.show(data) }
         }, failure: fail)
-        let frames = DesktopFrames(encoder: encoder, fps: 120, started: { value in
+        let frames = DesktopFrames(encoder: encoder, fps: 120, started: { value, _ in
             DispatchQueue.main.async { self.codec = value }
         }, failed: fail)
         defer { frames.stop() }
         // One keyframe alone exceeds the 50-byte budget in the last case.
         let capacity = bitrate == 8_000 ? 1 : 4
         for index in 0..<16 {
-            let sample = try makeSample(index == 15 ? 224 : UInt8(24 + index * 5))
+            let sample = try Self.makeSample(index == 15 ? 224 : UInt8(24 + index * 5))
             frames.queue.sync { frames.enqueue(sample) }
             if index == 0 {
                 for _ in 0..<100 where levels.isEmpty { try await Task.sleep(for: .milliseconds(10)) }
@@ -78,7 +78,7 @@ private final class DesktopReceiver {
     }
 
     func keyframe(width: Int, height: Int) async throws -> Data {
-        let sample = try makeSample(128, width: width, height: height)
+        let sample = try Self.makeSample(128, width: width, height: height)
         let image = try XCTUnwrap(sample.imageBuffer)
         var packet: Data?
         let encoded = XCTestExpectation(description: "Keyframe")
@@ -95,9 +95,10 @@ private final class DesktopReceiver {
         return try XCTUnwrap(packet)
     }
 
-    private func makeSample(_ level: UInt8, width: Int = 640, height: Int = 360) throws -> CMSampleBuffer {
+    static func makeSample(_ level: UInt8, width: Int = 640, height: Int = 360,
+                           pixelFormat: OSType = kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange) throws -> CMSampleBuffer {
         var image: CVPixelBuffer?
-        let status = CVPixelBufferCreate(nil, width, height, kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange,
+        let status = CVPixelBufferCreate(nil, width, height, pixelFormat,
             [kCVPixelBufferIOSurfacePropertiesKey: [:]] as CFDictionary, &image)
         XCTAssertEqual(status, noErr)
         let buffer = try XCTUnwrap(image)

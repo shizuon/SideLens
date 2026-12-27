@@ -109,18 +109,26 @@ final class VideoEncoder {
     private let bitrate: Int
     private let frames: VideoWindow
     private let preferHEVC: Bool
+    private let prefer444: Bool
+    private let lowLatency: Bool
+    private let prioritizeSpeed: Bool
     private(set) var hevc = false
+    private(set) var chroma444 = false
     private let emit: (Data) -> Void
     private let failure: (String) -> Void
     private var session: VTCompressionSession?
     private var dimensions = CGSize.zero
 
-    init(fps: Int, bitrate: Int, preferHEVC: Bool = false, frames: VideoWindow, emit: @escaping (Data) -> Void,
+    init(fps: Int, bitrate: Int, preferHEVC: Bool = false, prefer444: Bool = false, lowLatency: Bool = true,
+         prioritizeSpeed: Bool = false, frames: VideoWindow, emit: @escaping (Data) -> Void,
          failure: @escaping (String) -> Void) {
         self.fps = fps
         self.bitrate = bitrate
         self.frames = frames
         self.preferHEVC = preferHEVC
+        self.prefer444 = prefer444
+        self.lowLatency = lowLatency
+        self.prioritizeSpeed = prioritizeSpeed
         self.emit = emit
         self.failure = failure
     }
@@ -177,10 +185,15 @@ final class VideoEncoder {
 
     private func makeSession(_ width: Int, _ height: Int) throws -> VTCompressionSession {
         var lastError: OSStatus = noErr
-        for useHEVC in preferHEVC ? [true, false] : [false] {
-            for lowLatency in [true, false] {
+        var profiles: [(hevc: Bool, chroma444: Bool)] = []
+        if preferHEVC && prefer444 { profiles.append((true, true)) }
+        if preferHEVC { profiles.append((true, false)) }
+        profiles.append((false, false))
+        let latencyModes = lowLatency ? [true, false] : [false]
+        for (useHEVC, use444) in profiles {
+            for useLowLatency in latencyModes {
                 var spec: [CFString: Any] = [:]
-                if lowLatency { spec[kVTVideoEncoderSpecification_EnableLowLatencyRateControl] = true }
+                if useLowLatency { spec[kVTVideoEncoderSpecification_EnableLowLatencyRateControl] = true }
                 #if os(macOS)
                 if useHEVC { spec[kVTVideoEncoderSpecification_RequireHardwareAcceleratedVideoEncoder] = true }
                 #endif
@@ -190,11 +203,17 @@ final class VideoEncoder {
                     encoderSpecification: spec as CFDictionary, imageBufferAttributes: nil,
                     compressedDataAllocator: nil, outputCallback: nil, refcon: nil, compressionSessionOut: &candidate)
                 guard lastError == noErr, let candidate else { continue }
+                let profile: CFString = if useHEVC && use444 {
+                    "HEVC_Main444_AutoLevel" as CFString
+                } else if useHEVC {
+                    kVTProfileLevel_HEVC_Main_AutoLevel
+                } else {
+                    kVTProfileLevel_H264_High_AutoLevel
+                }
                 let options: [CFString: Any] = [
                     kVTCompressionPropertyKey_RealTime: true,
                     kVTCompressionPropertyKey_AllowFrameReordering: false,
-                    kVTCompressionPropertyKey_ProfileLevel: useHEVC
-                        ? kVTProfileLevel_HEVC_Main_AutoLevel : kVTProfileLevel_H264_High_AutoLevel,
+                    kVTCompressionPropertyKey_ProfileLevel: profile,
                     kVTCompressionPropertyKey_ExpectedFrameRate: fps,
                     kVTCompressionPropertyKey_MaxKeyFrameInterval: 3600,
                     kVTCompressionPropertyKey_MaxKeyFrameIntervalDuration: 60,
@@ -203,12 +222,15 @@ final class VideoEncoder {
                 ]
                 lastError = VTSessionSetProperties(candidate, propertyDictionary: options as CFDictionary)
                 if lastError == noErr {
-                    VTSessionSetProperty(candidate, key: kVTCompressionPropertyKey_PrioritizeEncodingSpeedOverQuality,
-                                         value: kCFBooleanTrue)
+                    if prioritizeSpeed {
+                        VTSessionSetProperty(candidate, key: kVTCompressionPropertyKey_PrioritizeEncodingSpeedOverQuality,
+                                             value: kCFBooleanTrue)
+                    }
                     lastError = VTCompressionSessionPrepareToEncodeFrames(candidate)
                 }
                 if lastError == noErr {
                     hevc = useHEVC
+                    chroma444 = useHEVC && use444
                     return candidate
                 }
                 VTCompressionSessionInvalidate(candidate)
@@ -223,6 +245,42 @@ final class VideoDecoder {
     private let reader = VideoReader()
     private var session: VTDecompressionSession?
     private var activeFormat: CMFormatDescription?
+
+    // Probe actual hardware HEVC Main 4:4:4 decode support using minimal 64x64 parameter sets.
+    static let supportsHardwareHEVC444: Bool = {
+        guard VTIsHardwareDecodeSupported(kCMVideoCodecType_HEVC) else { return false }
+        let vps: [UInt8] = [64, 1, 12, 1, 255, 255, 4, 8, 0, 0, 3, 0, 190, 8, 0, 0, 3, 0, 0, 30, 23, 2, 64]
+        let sps: [UInt8] = [66, 1, 1, 4, 8, 0, 0, 3, 0, 190, 8, 0, 0, 3, 0, 0, 30, 144, 2, 4, 8, 56, 16, 124, 64, 188, 146, 44, 138, 185, 114, 229, 209]
+        let pps: [UInt8] = [68, 1, 192, 114, 76, 20, 201]
+        var format: CMFormatDescription?
+        let status = vps.withUnsafeBufferPointer { vp in
+            sps.withUnsafeBufferPointer { sp in
+                pps.withUnsafeBufferPointer { pp in
+                    let pointers = [vp.baseAddress!, sp.baseAddress!, pp.baseAddress!]
+                    let sizes = [vps.count, sps.count, pps.count]
+                    return CMVideoFormatDescriptionCreateFromHEVCParameterSets(allocator: kCFAllocatorDefault,
+                        parameterSetCount: 3, parameterSetPointers: pointers, parameterSetSizes: sizes,
+                        nalUnitHeaderLength: 4, extensions: nil, formatDescriptionOut: &format)
+                }
+            }
+        }
+        guard status == noErr, let format else { return false }
+        let spec: [CFString: Any] = [kVTVideoDecoderSpecification_RequireHardwareAcceleratedVideoDecoder: true]
+        let attrs: [CFString: Any] = [
+            kCVPixelBufferIOSurfacePropertiesKey: [:],
+            kCVPixelBufferMetalCompatibilityKey: true
+        ]
+        var session: VTDecompressionSession?
+        let created = VTDecompressionSessionCreate(allocator: kCFAllocatorDefault, formatDescription: format,
+            decoderSpecification: spec as CFDictionary, imageBufferAttributes: attrs as CFDictionary,
+            outputCallback: nil, decompressionSessionOut: &session)
+        guard created == noErr, let session else { return false }
+        defer { VTDecompressionSessionInvalidate(session) }
+        var usingHW: AnyObject?
+        VTSessionCopyProperty(session, key: kVTDecompressionPropertyKey_UsingHardwareAcceleratedVideoDecoder,
+                              allocator: kCFAllocatorDefault, valueOut: &usingHW)
+        return (usingHW as? Bool) == true
+    }()
 
     deinit { Self.retire(session) }
 
@@ -240,7 +298,6 @@ final class VideoDecoder {
             session = nil
             activeFormat = nil
             let attributes: [CFString: Any] = [
-                kCVPixelBufferPixelFormatTypeKey: kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange,
                 kCVPixelBufferIOSurfacePropertiesKey: [:],
                 kCVPixelBufferMetalCompatibilityKey: true
             ]

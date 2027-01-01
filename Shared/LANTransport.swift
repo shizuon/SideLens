@@ -1,6 +1,9 @@
 import Darwin
 import Foundation
 import Network
+#if os(macOS)
+import IOKit
+#endif
 
 /// The Bonjour path is scoped to the interface that advertised the receiver.
 /// Never turn a disappearing LAN service into an unscoped dial.
@@ -11,9 +14,19 @@ enum LANTransport {
     }
 
     static func accepts(name: String, type: NWInterface.InterfaceType) -> Bool {
+        guard name.hasPrefix("en") else { return false }
         switch type {
         case .wifi:
-            return name.hasPrefix("en")
+            return true
+        #if os(macOS)
+        case .wiredEthernet:
+            // Both a physical Ethernet port and iPhone USB can be named enN.
+            let service = IOServiceGetMatchingService(kIOMainPortDefault, IOBSDNameMatching(kIOMainPortDefault, 0, name))
+            guard service != IO_OBJECT_NULL else { return false }
+            defer { IOObjectRelease(service) }
+            guard let path = IORegistryEntryCopyPath(service, kIOServicePlane)?.takeRetainedValue() else { return false }
+            return isEthernetPort(path as String)
+        #endif
         default:
             return false
         }
@@ -72,20 +85,52 @@ enum LANTransport {
     }
 
     #if os(macOS)
-    // A charging iPhone can advertise on both Wi-Fi and a USB NCM Ethernet
-    // adapter. Constrain discovery and the connection, including re-resolution.
-    static func wifiParameters(code: String? = nil, pairings: [Pairing] = []) -> NWParameters {
-        let parameters = code.map { Transport.wifi.parameters(code: $0, pairings: pairings) } ?? NWParameters.tcp
+    // Exclude phone tethering and direct device links without excluding a
+    // physical Ethernet adapter connected through a USB or Thunderbolt dock.
+    static func isEthernetPort(_ registryPath: String) -> Bool {
+        !["/AppleUSBEthernetHost", "/AppleUSBDeviceNCM", "/AppleThunderboltIP",
+          "/iPhone@", "/iPad@", "/iPod@"].contains(where: registryPath.contains)
+    }
+
+    static func browseParameters() -> NWParameters {
+        let parameters = NWParameters.tcp
         configure(parameters)
-        parameters.requiredInterfaceType = .wifi
         return parameters
     }
 
-    static func endpoint(for result: NWBrowser.Result) -> NWEndpoint? {
-        guard case .service(let name, let type, let domain, let scope) = result.endpoint else { return nil }
-        let candidates = scope.map { [$0] } ?? Array(result.interfaces)
-        guard let interface = candidates.first(where: { accepts(name: $0.name, type: $0.type) }) else { return nil }
-        return .service(name: name, type: type, domain: domain, interface: interface)
+    struct Receiver: Equatable {
+        let phone: UUID
+        let name: String
+        let type: String
+        let domain: String
+        let interface: NWInterface
+
+        var priority: (Int, Int, String, String) {
+            (interface.type == .wiredEthernet ? 0 : 1, interface.index, name, domain)
+        }
+
+        func connection(code: String, pairings: [Pairing] = []) -> NWConnection {
+            let parameters = Transport.wifi.parameters(code: code, pairings: pairings)
+            parameters.requiredInterface = interface
+            let endpoint = NWEndpoint.service(name: name, type: type, domain: domain, interface: interface)
+            return NWConnection(to: endpoint, using: parameters)
+        }
+    }
+
+    static func receivers(in results: Set<NWBrowser.Result>) -> [Receiver] {
+        var phones: [UUID: Receiver] = [:]
+        for result in results {
+            guard case .service(let name, let type, let domain, let scope) = result.endpoint,
+                  case .bonjour(let record) = result.metadata,
+                  let value = record["phone"], let phone = UUID(uuidString: value) else { continue }
+            let candidates = scope.map { [$0] } ?? result.interfaces
+            for interface in candidates where accepts(name: interface.name, type: interface.type) {
+                let receiver = Receiver(phone: phone, name: name, type: type, domain: domain, interface: interface)
+                if let current = phones[phone], current.priority <= receiver.priority { continue }
+                phones[phone] = receiver
+            }
+        }
+        return phones.values.sorted { ($0.name, $0.phone.uuidString) < ($1.name, $1.phone.uuidString) }
     }
     #endif
 }

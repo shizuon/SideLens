@@ -1,4 +1,5 @@
 "%@ 已连接" = "%@ connected";
+"以太网" = "Ethernet";
 "%@ 无法接收画面，请检查是否被占用：%d" = "%@ cannot receive frames. Check whether it is in use: %d.";
 "AWDL 原已关闭，断开后保持原状。" = "AWDL was already off and will stay that way after disconnect.";
 "AWDL 恢复失败，助手正在重试。" = "Could not restore AWDL. The helper is retrying.";
@@ -214,7 +215,7 @@
 "解锁并信任这台 Mac，\n在 Mac 的映伴中点「连接 iPhone」。" = "Unlock your iPhone and trust this Mac.\nClick Connect iPhone in SideLens on Mac.";
 "解锁并信任这台 Mac，在手机上打开映伴。" = "Unlock your iPhone, trust this Mac, then open SideLens on your phone.";
 "解除锁定" = "Unlock";
-"让两台设备加入同一网络，在手机上选择 Wi-Fi。" = "Join the same network on both devices and select Wi-Fi on your iPhone.";
+"Mac 可以插网线，手机连同一网络的 Wi-Fi。" = "Your Mac can use Ethernet. Connect your iPhone to the same network over Wi-Fi.";
 "设备不支持这个采样率" = "This device does not support the selected sample rate.";
 "设备发送了不支持的操作" = "This device sent an unsupported command.";
 "设备名称应答长度无效 %lld" = "Invalid device name reply length %lld.";

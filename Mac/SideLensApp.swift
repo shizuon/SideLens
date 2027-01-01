@@ -117,7 +117,7 @@ private struct MacHome: View {
             HStack(spacing: 12) {
                 Identity()
                 Spacer()
-                ConnectionBadge(label: session.connected ? String(localized: "\(session.transport.rawValue) 已连接") :
+                ConnectionBadge(label: session.connected ? String(localized: "\(session.connectionName) 已连接") :
                                     session.busy ? String(localized: "连接中") : String(localized: "未连接"),
                                 active: session.connected)
                 Button { help.toggle() } label: {
@@ -157,7 +157,7 @@ private struct MacHome: View {
                 VStack(spacing: 7) {
                     Text(session.transport == .usb ? String(localized: "用数据线连接 iPhone") : String(localized: "正在寻找 iPhone"))
                         .font(.system(size: 20, weight: .semibold))
-                    Text(session.transport == .usb ? String(localized: "解锁并信任这台 Mac，在手机上打开映伴。") : String(localized: "让两台设备加入同一网络，在手机上选择 Wi-Fi。"))
+                    Text(session.transport == .usb ? String(localized: "解锁并信任这台 Mac，在手机上打开映伴。") : String(localized: "Mac 可以插网线，手机连同一网络的 Wi-Fi。"))
                         .foregroundStyle(Ink.muted).font(.system(size: 13)).multilineTextAlignment(.center)
                 }
             } else {
@@ -599,7 +599,7 @@ private struct MacHome: View {
                         .foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                 }.font(.caption).monospacedDigit()
             }
-            if session.transport == .wifi {
+            if session.transport == .wifi && !session.usesEthernet {
                 Divider()
                 WirelessSettings(mode: session.wireless)
             }

@@ -17,7 +17,7 @@
 
 ## Quick start
 
-1. Open SideLens on both devices. Connect your unlocked iPhone with a data cable, trust the Mac and click **Connect iPhone**. For Wi-Fi, choose **Wi-Fi** on both devices and enter the code shown on the phone.
+1. Open SideLens on both devices. For USB, connect your unlocked iPhone with a data cable, trust the Mac and click **Connect iPhone**. For Wi-Fi, connect your Mac to a trusted local network using Ethernet or Wi-Fi. Join the same network over Wi-Fi on your iPhone. Choose **Wi-Fi** on both devices and enter the code shown on your iPhone if prompted. This mode won’t use your iPhone’s Personal Hotspot over USB.
 2. Click the **Display**, **Camera** or **Mic** icon on the left to turn that feature on or off. A colored icon means it’s on. Approve camera and microphone access on your iPhone when prompted.
 3. Choose **Output** next to Camera or Mic. Select the same device as the input in your recording or meeting app. To use **iPhone USB Input**, enable the iPhone in Audio MIDI Setup before connecting. Other audio playing on your phone can reach this input.
 4. On iPhone, tap **Adjust** to change zoom and exposure. Tap **AE/AF** to lock focus and exposure, **Mirror** to flip the camera image horizontally, or **Reset** to restore the defaults.
@@ -124,13 +124,17 @@ Mac 通过苹果的 [音频 MIDI 设置](https://support.apple.com/zh-cn/guide/a
 
 ## Wi-Fi
 
-两台设备连接同一可信 Wi-Fi 并允许本地网络访问。先在手机选择 Wi-Fi，再在 Mac 选择 Wi-Fi。选中显示「已配对」的手机即可连接。新设备输入手机当次显示的 8 位配对码。配对失效时点「改用配对码」，输入手机新显示的码。
+Mac 可以插网线或连 Wi-Fi，iPhone 连同一可信局域网的 Wi-Fi。请在两台设备上允许映伴访问本地网络。
 
-**可以把 iPhone 插在 Mac 上充电。** Wi-Fi 模式下，Mac 通过无线网卡发现手机、完成 TLS 配对并传输画面和声音。即使系统同时识别出 iPhone 的 USB 网卡，映伴也不会切过去。Mac 仅接网线时，请先连上 Wi-Fi，或在两端选择 USB。
+先在手机上选「Wi-Fi」，再在 Mac 上选「Wi-Fi」，Mac 插网线时也一样。选中显示「已配对」的手机即可连接。新设备输入手机当次显示的 8 位配对码。配对失效时点「改用配对码」，输入手机新显示的码。
+
+Mac 同时通过网线和 Wi-Fi 找到同一台 iPhone 时，列表里只显示一次，优先走网线。连接后，Mac 右上角会显示「以太网已连接」或「Wi-Fi 已连接」。
+
+**可以把 iPhone 插在 Mac 上充电。** Wi-Fi 模式下，映伴不会使用 iPhone 通过 USB 共享的网络。
 
 要改走数据线，先断开当前连接，在手机和 Mac 上都选 USB，再点「连接 iPhone」。USB 使用已信任设备的 usbmuxd 转发，无需配对码。两种连接均无需 HDMI 转接头。
 
-Mac 的「副屏设置」在 Wi-Fi 模式提供可选的「无线流畅模式」。首次使用需要主动安装并批准映伴的后台助手，之后再打开开关。它在无线副屏传输期间暂停 AWDL，隔空投送和接力可能暂时不可用。关闭开关、停止副屏、断开或退出后，助手会恢复本次暂停的接口。原先已关闭的接口保持原样。移除前先关闭模式，等恢复完成后选「移除助手」。
+Mac 的「副屏设置」里有「无线流畅模式」，仅在 Mac 通过 Wi-Fi 传输副屏画面时生效。首次使用需要主动安装并批准映伴的后台助手，之后再打开开关。生效期间，隔空投送和接力可能暂时不可用。关闭开关、停止副屏、断开或退出后，助手会恢复原来的设置。移除前先关闭模式，等恢复完成后选「移除助手」。
 
 ## 构建
 

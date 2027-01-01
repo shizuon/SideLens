@@ -22,7 +22,7 @@ final class MacSession: ObservableObject {
         let id: String
         let title: String
         let target: Target
-        enum Target: Equatable { case wired(Int), nearby(NWEndpoint, UUID) }
+        enum Target: Equatable { case wired(Int), nearby(LANTransport.Receiver) }
     }
 
     @Published var transport: Transport = .usb {
@@ -131,10 +131,17 @@ final class MacSession: ObservableObject {
     private static let restoredHiDPINotice = String(localized: "已自动恢复 HiDPI，避免 1× 低分辨率发糊")
 
     var chosen: Device? { devices.first { $0.id == selected } }
-    var remembered: Pairing? {
-        guard case .nearby(_, let phone) = chosen?.target else { return nil }
-        return pairings.devices.first { $0.phone == phone }
+    private var receiver: LANTransport.Receiver? {
+        guard case .nearby(let receiver) = chosen?.target else { return nil }
+        return receiver
     }
+    var remembered: Pairing? {
+        guard let receiver else { return nil }
+        return pairings.devices.first { $0.phone == receiver.phone }
+    }
+
+    var usesEthernet: Bool { receiver?.interface.type == .wiredEthernet }
+    var connectionName: String { usesEthernet ? String(localized: "以太网") : transport.rawValue }
 
     var requiresCode: Bool { transport == .wifi && (remembered == nil || enterCode) }
     var canConnect: Bool { chosen != nil && !busy && (!requiresCode || code.count == 8) }
@@ -159,7 +166,7 @@ final class MacSession: ObservableObject {
             } else if message == Self.lowResNotice {
                 message = ""
             }
-            if transport == .wifi { wireless.setStreaming(true, for: self) }
+            if receiver?.interface.type == .wifi { wireless.setStreaming(true, for: self) }
         }
         display.onRestoredHiDPI = { [weak self] in
             guard let self else { return }
@@ -375,19 +382,15 @@ final class MacSession: ObservableObject {
         } else {
             do { pairings = try Pairings.load() }
             catch { message = error.localizedDescription; return }
-            let parameters = LANTransport.wifiParameters()
+            let parameters = LANTransport.browseParameters()
             let search = NWBrowser(for: .bonjourWithTXTRecord(type: Transport.service, domain: nil), using: parameters)
             browser = search
             search.browseResultsChangedHandler = { [weak self, weak search] results, _ in
                 DispatchQueue.main.async {
                     guard let self, let search, self.browser === search else { return }
-                    self.setDevices(results.compactMap { result in
-                        guard let endpoint = LANTransport.endpoint(for: result),
-                              case .service(let name, _, _, _) = endpoint,
-                              case .bonjour(let record) = result.metadata,
-                              let value = record["phone"], let phone = UUID(uuidString: value) else { return nil }
-                        return Device(id: phone.uuidString, title: name, target: .nearby(endpoint, phone))
-                    }.sorted { $0.title < $1.title })
+                    self.setDevices(LANTransport.receivers(in: results).map { receiver in
+                        Device(id: receiver.phone.uuidString, title: receiver.name, target: .nearby(receiver))
+                    })
                 }
             }
             search.stateUpdateHandler = { [weak self, weak search] state in
@@ -424,14 +427,12 @@ final class MacSession: ObservableObject {
                 case .wired(let id):
                     pairings = try Pairings.load()
                     connection = try await Usbmux.connect(deviceID: id, port: Transport.usbPort, queue: .main)
-                case .nearby(let endpoint, _):
-                    let parameters: NWParameters
+                case .nearby(let receiver):
                     if let remembered, !enterCode {
-                        parameters = LANTransport.wifiParameters(code: "", pairings: [remembered])
+                        connection = receiver.connection(code: "", pairings: [remembered])
                     } else {
-                        parameters = LANTransport.wifiParameters(code: code)
+                        connection = receiver.connection(code: code)
                     }
-                    connection = NWConnection(to: endpoint, using: parameters)
                 }
                 if Task.isCancelled { connection.cancel(); return }
                 attach(connection)
@@ -487,7 +488,7 @@ final class MacSession: ObservableObject {
     private func handle(_ event: Message) {
         switch event {
         case .challenge(let phone, let nonce) where !connected && handshake == nil:
-            if case .nearby(_, let advertised) = chosen?.target, advertised != phone {
+            if let receiver, receiver.phone != phone {
                 link?.close(String(localized: "iPhone 身份已变化，请重新选择设备"))
                 return
             }

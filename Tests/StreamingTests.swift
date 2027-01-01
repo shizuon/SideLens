@@ -4,15 +4,17 @@ import XCTest
 @testable import SideLens
 
 final class StreamingTests: XCTestCase {
-    func testWiFiRejectsChargingCableAndOtherInterfaces() {
+    func testLANBrowsesBothWiFiAndEthernet() {
         XCTAssertTrue(LANTransport.accepts(name: "en1", type: .wifi))
-        XCTAssertFalse(LANTransport.accepts(name: "en0", type: .wiredEthernet))
-        XCTAssertFalse(LANTransport.accepts(name: "en9", type: .wiredEthernet))
         XCTAssertTrue(LANTransport.accepts(name: "en9", type: .wifi))
-        XCTAssertEqual(LANTransport.wifiParameters().requiredInterfaceType, .wifi)
-        XCTAssertEqual(LANTransport.wifiParameters(code: "12345678").requiredInterfaceType, .wifi)
-        XCTAssertNotEqual(Transport.usb.parameters(code: "").requiredInterfaceType, .wifi)
+        let browse = LANTransport.browseParameters()
+        XCTAssertNil(browse.requiredInterface)
+        XCTAssertEqual(browse.requiredInterfaceType, .other)
+        XCTAssertFalse(browse.includePeerToPeer)
+        XCTAssertEqual(Set(browse.prohibitedInterfaceTypes ?? []), [.cellular, .other])
+        XCTAssertFalse(LANTransport.accepts(name: "en99999", type: .wiredEthernet))
         XCTAssertFalse(LANTransport.accepts(name: "bridge101", type: .wiredEthernet))
+        XCTAssertFalse(LANTransport.accepts(name: "anri2", type: .wiredEthernet))
         for name in ["llw0", "awdl0", "pdp_ip0", "utun2", "anpi1"] {
             XCTAssertFalse(LANTransport.accepts(name: name, type: .wifi))
         }
@@ -21,6 +23,31 @@ final class StreamingTests: XCTestCase {
             LANTransport.configure(parameters)
             XCTAssertFalse(parameters.includePeerToPeer)
             XCTAssertTrue(parameters.prohibitedInterfaceTypes?.contains(.cellular) == true)
+        }
+    }
+
+    func testPhysicalEthernetIncludesDocksButExcludesPhoneTethering() {
+        XCTAssertTrue(LANTransport.isEthernetPort("IOService:/lan0@0/AppleEthernetRL/AppleSkywalkAVBLegacyEthernet/en0"))
+        XCTAssertTrue(LANTransport.isEthernetPort("IOService:/USB Hub@1/USB LAN@2/AppleUSBNCM11Data/en9"))
+        XCTAssertFalse(LANTransport.isEthernetPort("IOService:/USB Hub@1/iPhone@2/AppleUSBEthernet@2/AppleUSBEthernetHostAQM/en6"))
+        XCTAssertFalse(LANTransport.isEthernetPort("IOService:/iPhone@3/NCM Control@4/AppleUSBNCM11Data/en9"))
+        XCTAssertFalse(LANTransport.isEthernetPort("IOService:/AppleUSBEthernetHost/en0"))
+        XCTAssertFalse(LANTransport.isEthernetPort("IOService:/AppleUSBNCMData@1/AppleUSBDeviceNCM11Data/en4"))
+        XCTAssertFalse(LANTransport.isEthernetPort("IOService:/AppleThunderboltIPService/AppleThunderboltIPPort/en2"))
+    }
+
+    func testLANConnectionsPinBothPairingMethodsToTheAnnouncingInterface() throws {
+        let interface = try XCTUnwrap(IPv6Address("fe80::1%en0")?.interface)
+        let phone = UUID()
+        let receiver = LANTransport.Receiver(phone: phone, name: "Test", type: Transport.service,
+                                             domain: "local.", interface: interface)
+        let saved = Pairing(id: UUID(), phone: phone, name: "Test", key: Pairing.newKey())
+        for client in [receiver.connection(code: "12345678"), receiver.connection(code: "", pairings: [saved])] {
+            defer { client.cancel() }
+            XCTAssertEqual(client.endpoint, .service(name: "Test", type: Transport.service, domain: "local.", interface: interface))
+            XCTAssertEqual(client.parameters.requiredInterface, interface)
+            XCTAssertFalse(client.parameters.includePeerToPeer)
+            XCTAssertTrue(client.parameters.defaultProtocolStack.applicationProtocols.contains { $0 is NWProtocolTLS.Options })
         }
     }
 
